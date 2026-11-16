@@ -3,6 +3,7 @@
 // examined, depth and time. Content matching reads only small text files, so one search
 // over a tree of large logs can't saturate the disk.
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -150,6 +151,43 @@ function rejectUpgrade(socket, status) {
   socket.destroy();
 }
 
+// One-time tickets that let a page open the socket when its Origin can't be checked
+// against Host: a reverse proxy that rewrites Host (to its upstream IP:port, say) makes
+// every same-origin page look foreign, and browsers don't all send Sec-Fetch-Site on a
+// WebSocket handshake. A ticket comes from a POST, which refuseCrossSite already guards
+// (and whose response another site couldn't read anyway), and only the account it was
+// issued to can spend it.
+const TICKET_TTL_MS = 60 * 1000;
+const tickets = new Map(); // ticket -> { userId, expires }
+
+function issueTicket(userId) {
+  const now = Date.now();
+  for (const [t, v] of tickets) if (v.expires <= now) tickets.delete(t);
+  const ticket = crypto.randomBytes(32).toString('base64url');
+  tickets.set(ticket, { userId, expires: now + TICKET_TTL_MS });
+  return ticket;
+}
+
+function spendTicket(ticket, userId) {
+  const entry = tickets.get(ticket);
+  if (!entry) return false;
+  tickets.delete(ticket);
+  return entry.userId === userId && entry.expires > Date.now();
+}
+
+// POST /api/search-ticket, mounted behind requireLogin.
+function ticketRoute(req, res) {
+  res.json({ ticket: issueTicket(auth.sessionUser(req.session).id) });
+}
+
+function ticketParam(url) {
+  try {
+    return new URL(url, 'http://localhost').searchParams.get('ticket');
+  } catch {
+    return null;
+  }
+}
+
 // Accepts search WebSockets on `server` for signed-in accounts only.
 function attachSearch(server, { sessionMiddleware }) {
   // Messages are a short JSON command; anything bigger is refused by ws itself.
@@ -158,15 +196,21 @@ function attachSearch(server, { sessionMiddleware }) {
   server.on('upgrade', (request, socket, head) => {
     // Nothing else listens for errors on the raw socket until ws takes it over.
     socket.on('error', () => socket.destroy());
-    // A page on another site (or another port of this host) must not ride the cookie in.
-    if (isCrossSite(request.headers)) {
+    // A page on another site (or another port of this host) must not ride the cookie in:
+    // a handshake that doesn't look same-origin needs a ticket issued to this account.
+    const crossSite = isCrossSite(request.headers);
+    const ticket = ticketParam(request.url);
+    const refuse = () => {
       const h = request.headers;
-      logger.warn(`[Search] Refused cross-site WebSocket (origin: ${h.origin}, host: ${h.host}, forwarded host: ${h['x-forwarded-host'] || 'none'}, site: ${h['sec-fetch-site'] || 'n/a'})`);
-      return rejectUpgrade(socket, '403 Forbidden');
-    }
+      logger.warn(`[Search] Refused cross-site WebSocket (origin: ${h.origin}, host: ${h.host}, forwarded host: ${h['x-forwarded-host'] || 'none'}, site: ${h['sec-fetch-site'] || 'n/a'}, ticket: ${ticket ? 'invalid' : 'none'})`);
+      rejectUpgrade(socket, '403 Forbidden');
+    };
+    if (crossSite && !ticket) return refuse();
     sessionMiddleware(request, {}, () => {
       const user = auth.sessionUser(request.session);
       if (!user) return rejectUpgrade(socket, '401 Unauthorized');
+      const ticketOk = ticket ? spendTicket(ticket, user.id) : false;
+      if (crossSite && !ticketOk) return refuse();
       request.searchUserId = user.id;
       wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request));
     });
@@ -201,4 +245,4 @@ function attachSearch(server, { sessionMiddleware }) {
   return wss;
 }
 
-module.exports = { LIMITS, attachSearch, contentMatches };
+module.exports = { LIMITS, attachSearch, contentMatches, ticketRoute };

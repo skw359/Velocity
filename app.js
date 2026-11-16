@@ -20,7 +20,7 @@ const networkStats = require('./network-stats');
 const bandwidth = require('./bandwidth');
 const media = require('./media');
 const dirSize = require('./dir-size');
-const { attachSearch } = require('./search');
+const { attachSearch, ticketRoute: searchTicketRoute } = require('./search');
 const { fontAwesome } = require('./fa-cache');
 const { formatBytes } = require('./routes/helpers');
 const authRoutes = require('./routes/auth');
@@ -117,6 +117,7 @@ function createApp() {
     api.use(operationRoutes());
     api.use(shareRoutes());
     api.use(accountRoutes({ sessionStore }));
+    api.post('/search-ticket', searchTicketRoute);
     api.use((req, res) => res.status(404).json({ error: 'not_found' }));
     app.use('/api', api);
 

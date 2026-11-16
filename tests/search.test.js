@@ -34,9 +34,16 @@ after(async () => {
   cleanup(dataDir);
 });
 
-function connect(c = client, headers = {}) {
+async function getTicket(c = client) {
+  const res = await c.post('/api/search-ticket');
+  assert.strictEqual(res.status, 200, res.text);
+  return res.json().ticket;
+}
+
+function connect(c = client, headers = {}, ticket = null) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(server.base.replace('http', 'ws'), { headers: { cookie: c.cookieHeader(), origin: server.base, ...headers } });
+    const url = server.base.replace('http', 'ws') + (ticket ? `/?ticket=${encodeURIComponent(ticket)}` : '');
+    const ws = new WebSocket(url, { headers: { cookie: c.cookieHeader(), origin: server.base, ...headers } });
     ws.messages = [];
     ws.on('message', (data) => ws.messages.push(JSON.parse(data)));
     ws.once('open', () => resolve(ws));
@@ -126,11 +133,34 @@ test('only signed-in, same-origin pages can open the socket', async () => {
 });
 
 test('a page behind a proxy that rewrites Host can still open the socket', async () => {
-  // The browser's Origin names the public host; the proxy forwarded Host as localhost.
+  // The browser's Origin names the public host; the proxy forwarded Host as its upstream.
   const ws = await connect(client, { origin: 'https://files.example.com', 'sec-fetch-site': 'same-origin' });
   ws.close();
   const fwd = await connect(client, { origin: 'https://files.example.com', 'x-forwarded-host': 'files.example.com' });
   fwd.close();
+  // No Sec-Fetch-Site and no forwarded host: a ticket from a same-origin POST lets it in.
+  const ticket = await getTicket();
+  const withTicket = await connect(client, { origin: 'https://files.example.com' }, ticket);
+  assert.strictEqual((await search(withTicket, 'report-alpha')).results.length, 1);
+  withTicket.close();
+});
+
+test('a search ticket is single-use, tied to its account, and needed cross-site', async () => {
+  const foreign = { origin: 'http://evil.example' };
+  await assert.rejects(connect(client, foreign), (e) => e.status === 403);
+  await assert.rejects(connect(client, foreign, 'made-up'), (e) => e.status === 403);
+
+  const ticket = await getTicket();
+  (await connect(client, foreign, ticket)).close();
+  await assert.rejects(connect(client, foreign, ticket), (e) => e.status === 403, 'spent ticket reused');
+
+  const { client: other } = await addUser(client, server.base, 'ticketthief');
+  await assert.rejects(connect(other, foreign, await getTicket()), (e) => e.status === 403, 'another account');
+
+  // Another site can't mint one: the POST is refused before it reaches the route.
+  const res = await client.post('/api/search-ticket', { headers: { 'sec-fetch-site': 'cross-site' } });
+  assert.strictEqual(res.status, 403);
+  assert.strictEqual((await new Client(server.base).post('/api/search-ticket')).status, 403, 'signed out');
 });
 
 test('an oversized or malformed message closes that socket and nothing else', async () => {

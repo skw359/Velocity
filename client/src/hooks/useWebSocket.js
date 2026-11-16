@@ -13,9 +13,25 @@ export function useWebSocket({ onSearchResult, onSearchComplete, onSearchError }
     let disposed = false;
     let retryTimer = null;
 
-    const connect = () => {
+    const retry = () => {
+      if (!disposed) retryTimer = setTimeout(connect, 3000);
+    };
+
+    // The ticket lets the server accept the socket even behind a proxy that rewrites
+    // Host, where it can't tell from Origin alone that this page is its own.
+    const connect = async () => {
+      let ticket;
+      try {
+        const res = await fetch('/api/search-ticket', { method: 'POST' });
+        if (!res.ok) throw new Error(`ticket: ${res.status}`);
+        ({ ticket } = await res.json());
+      } catch {
+        return retry();
+      }
+      if (disposed) return;
+
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${wsProtocol}//${window.location.host}`;
+      const wsUrl = `${wsProtocol}//${window.location.host}/?ticket=${encodeURIComponent(ticket)}`;
       const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => console.log('Search WebSocket connected.');
@@ -36,9 +52,7 @@ export function useWebSocket({ onSearchResult, onSearchComplete, onSearchError }
         }
       };
 
-      ws.onclose = () => {
-        if (!disposed) retryTimer = setTimeout(connect, 3000);
-      };
+      ws.onclose = retry;
 
       ws.onerror = () => ws.close();
 
