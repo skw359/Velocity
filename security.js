@@ -73,6 +73,9 @@ function requestHosts(headers) {
 // authoritative where sent; otherwise Origin must name this host. Requests with neither
 // (curl, scripts) carry no ambient browser credentials to abuse and pass. 'same-site' is
 // refused too: SameSite cookies treat another port on this host as the same site.
+// WebSocket handshakes use this check as well. Sec-Fetch-Site must win over Origin there:
+// a reverse proxy that rewrites Host (to localhost:3000, say) makes a same-origin page's
+// Origin look foreign, while the browser-set Sec-Fetch-Site still says 'same-origin'.
 function isCrossSite(headers) {
   const site = headers['sec-fetch-site'];
   if (site) return site !== 'same-origin' && site !== 'none';
@@ -88,21 +91,9 @@ function refuseCrossSite(req, res, next) {
   res.status(403).json({ error: 'cross_site_request', message: 'This request came from another site and was refused.' });
 }
 
-// WebSocket handshakes always carry Origin in browsers; fetch metadata isn't sent on them
-// by every browser, so Origin decides when present.
-function isCrossSiteUpgrade(headers) {
-  const site = headers['sec-fetch-site'];
-  if (site && site !== 'same-origin' && site !== 'none') return true;
-  const origin = headers.origin;
-  if (origin === undefined) return false;
-  const host = originHost(origin);
-  return !host || !requestHosts(headers).includes(host);
-}
-
 module.exports = {
   APP_CSP,
   securityHeaders,
   isCrossSite,
-  isCrossSiteUpgrade,
   refuseCrossSite,
 };

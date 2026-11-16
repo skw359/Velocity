@@ -121,6 +121,16 @@ test('only signed-in, same-origin pages can open the socket', async () => {
   await assert.rejects(connect(new Client(server.base)), (e) => e.status === 401);
   await assert.rejects(connect(client, { origin: 'http://evil.example' }), (e) => e.status === 403);
   await assert.rejects(connect(client, { origin: `http://127.0.0.1:${server.port + 1}` }), (e) => e.status === 403);
+  await assert.rejects(connect(client, { 'sec-fetch-site': 'same-site' }), (e) => e.status === 403);
+  await assert.rejects(connect(client, { 'sec-fetch-site': 'cross-site' }), (e) => e.status === 403);
+});
+
+test('a page behind a proxy that rewrites Host can still open the socket', async () => {
+  // The browser's Origin names the public host; the proxy forwarded Host as localhost.
+  const ws = await connect(client, { origin: 'https://files.example.com', 'sec-fetch-site': 'same-origin' });
+  ws.close();
+  const fwd = await connect(client, { origin: 'https://files.example.com', 'x-forwarded-host': 'files.example.com' });
+  fwd.close();
 });
 
 test('an oversized or malformed message closes that socket and nothing else', async () => {

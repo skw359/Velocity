@@ -10,7 +10,7 @@ const logger = require('./logger');
 const drives = require('./drives');
 const userStore = require('./user-store');
 const auth = require('./auth');
-const { isCrossSiteUpgrade } = require('./security');
+const { isCrossSite } = require('./security');
 
 const LIMITS = {
   results: 500,
@@ -159,8 +159,9 @@ function attachSearch(server, { sessionMiddleware }) {
     // Nothing else listens for errors on the raw socket until ws takes it over.
     socket.on('error', () => socket.destroy());
     // A page on another site (or another port of this host) must not ride the cookie in.
-    if (isCrossSiteUpgrade(request.headers)) {
-      logger.warn(`[Search] Refused cross-site WebSocket (origin: ${request.headers.origin})`);
+    if (isCrossSite(request.headers)) {
+      const h = request.headers;
+      logger.warn(`[Search] Refused cross-site WebSocket (origin: ${h.origin}, host: ${h.host}, forwarded host: ${h['x-forwarded-host'] || 'none'}, site: ${h['sec-fetch-site'] || 'n/a'})`);
       return rejectUpgrade(socket, '403 Forbidden');
     }
     sessionMiddleware(request, {}, () => {
