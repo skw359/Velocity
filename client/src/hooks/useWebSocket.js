@@ -17,8 +17,6 @@ export function useWebSocket({ onSearchResult, onSearchComplete, onSearchError }
       if (!disposed) retryTimer = setTimeout(connect, 3000);
     };
 
-    // The ticket lets the server accept the socket even behind a proxy that rewrites
-    // Host, where it can't tell from Origin alone that this page is its own.
     const connect = async () => {
       let ticket;
       try {

@@ -133,12 +133,10 @@ test('only signed-in, same-origin pages can open the socket', async () => {
 });
 
 test('a page behind a proxy that rewrites Host can still open the socket', async () => {
-  // The browser's Origin names the public host; the proxy forwarded Host as its upstream.
   const ws = await connect(client, { origin: 'https://files.example.com', 'sec-fetch-site': 'same-origin' });
   ws.close();
   const fwd = await connect(client, { origin: 'https://files.example.com', 'x-forwarded-host': 'files.example.com' });
   fwd.close();
-  // No Sec-Fetch-Site and no forwarded host: a ticket from a same-origin POST lets it in.
   const ticket = await getTicket();
   const withTicket = await connect(client, { origin: 'https://files.example.com' }, ticket);
   assert.strictEqual((await search(withTicket, 'report-alpha')).results.length, 1);
@@ -157,7 +155,6 @@ test('a search ticket is single-use, tied to its account, and needed cross-site'
   const { client: other } = await addUser(client, server.base, 'ticketthief');
   await assert.rejects(connect(other, foreign, await getTicket()), (e) => e.status === 403, 'another account');
 
-  // Another site can't mint one: the POST is refused before it reaches the route.
   const res = await client.post('/api/search-ticket', { headers: { 'sec-fetch-site': 'cross-site' } });
   assert.strictEqual(res.status, 403);
   assert.strictEqual((await new Client(server.base).post('/api/search-ticket')).status, 403, 'signed out');

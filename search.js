@@ -151,14 +151,10 @@ function rejectUpgrade(socket, status) {
   socket.destroy();
 }
 
-// One-time tickets that let a page open the socket when its Origin can't be checked
-// against Host: a reverse proxy that rewrites Host (to its upstream IP:port, say) makes
-// every same-origin page look foreign, and browsers don't all send Sec-Fetch-Site on a
-// WebSocket handshake. A ticket comes from a POST, which refuseCrossSite already guards
-// (and whose response another site couldn't read anyway), and only the account it was
-// issued to can spend it.
+// One-time tickets for handshakes whose Origin can't be matched to Host, as behind a
+// proxy that rewrites Host. They come from a POST, which refuseCrossSite guards.
 const TICKET_TTL_MS = 60 * 1000;
-const tickets = new Map(); // ticket -> { userId, expires }
+const tickets = new Map();
 
 function issueTicket(userId) {
   const now = Date.now();
@@ -175,7 +171,6 @@ function spendTicket(ticket, userId) {
   return entry.userId === userId && entry.expires > Date.now();
 }
 
-// POST /api/search-ticket, mounted behind requireLogin.
 function ticketRoute(req, res) {
   res.json({ ticket: issueTicket(auth.sessionUser(req.session).id) });
 }
@@ -196,8 +191,7 @@ function attachSearch(server, { sessionMiddleware }) {
   server.on('upgrade', (request, socket, head) => {
     // Nothing else listens for errors on the raw socket until ws takes it over.
     socket.on('error', () => socket.destroy());
-    // A page on another site (or another port of this host) must not ride the cookie in:
-    // a handshake that doesn't look same-origin needs a ticket issued to this account.
+    // A page on another site (or another port of this host) must not ride the cookie in.
     const crossSite = isCrossSite(request.headers);
     const ticket = ticketParam(request.url);
     const refuse = () => {

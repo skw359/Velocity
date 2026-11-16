@@ -73,9 +73,6 @@ function requestHosts(headers) {
 // authoritative where sent; otherwise Origin must name this host. Requests with neither
 // (curl, scripts) carry no ambient browser credentials to abuse and pass. 'same-site' is
 // refused too: SameSite cookies treat another port on this host as the same site.
-// WebSocket handshakes use this check as well. Sec-Fetch-Site must win over Origin there:
-// a reverse proxy that rewrites Host (to localhost:3000, say) makes a same-origin page's
-// Origin look foreign, while the browser-set Sec-Fetch-Site still says 'same-origin'.
 function isCrossSite(headers) {
   const site = headers['sec-fetch-site'];
   if (site) return site !== 'same-origin' && site !== 'none';
