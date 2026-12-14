@@ -321,8 +321,8 @@ export function useUpload(onFinish) {
     return managerRef.current;
   }, [dispatch, longOpStartImmediate, longOpStop, showOpError]);
 
-  // `replace` names are deleted only after the server confirms the upload fits,
-  // so a refused upload doesn't lose them.
+  // `replace` names are moved to the trash only after the server confirms the upload fits,
+  // so a refused upload leaves them in place.
   const addEntries = useCallback(async (entries, driveId, currentPath, { replace = [] } = {}) => {
     const mgr = getManager();
     const replaceSet = new Set(replace);

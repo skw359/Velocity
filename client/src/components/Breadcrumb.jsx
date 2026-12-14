@@ -1,14 +1,14 @@
 import { useAppContext } from '../context/AppContext';
 
-export default function Breadcrumb({ onNavigate, isSearchMode, searchResultCount, searchQuery, settingsPage }) {
+export default function Breadcrumb({ onNavigate, isSearchMode, searchResultCount, searchQuery, pageTitle }) {
   const { state } = useAppContext();
 
-  // Settings keeps this row; it gives the header its height and divider.
-  if (settingsPage) {
+  // Other pages keep this row; it gives the header its height and divider.
+  if (pageTitle) {
     return (
       <div className="navigation-content-header">
         <div className="breadcrumb">
-          <span className="breadcrumb-item breadcrumb-current">Settings</span>
+          <span className="breadcrumb-item breadcrumb-current">{pageTitle}</span>
         </div>
       </div>
     );

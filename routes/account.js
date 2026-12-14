@@ -8,6 +8,7 @@ const logger = require('../logger');
 const userStore = require('../user-store');
 const shareStore = require('../share-store');
 const drives = require('../drives');
+const trash = require('../trash');
 const auth = require('../auth');
 
 const DRIVE_MODES = ['none', 'ro', 'rw'];
@@ -123,6 +124,9 @@ module.exports = function accountRoutes({ sessionStore }) {
           logger.error(`[Admin] Could not remove storage for '${target.username}': ${e.message}`);
         });
       }
+      await trash.removeAccount(target.id).catch((e) => {
+        logger.error(`[Admin] Could not remove the trash of '${target.username}': ${e.message}`);
+      });
     }
     logger.info(`[Admin] '${req.user.username}' deleted account '${target.username}'${deleteFiles ? ' and its files' : ' (files kept)'} [IP: ${req.ip}]`);
     res.json({ ok: true, filesDeleted: deleteFiles });

@@ -44,6 +44,7 @@ export default function App() {
       {/* Keep the dashboard shell and its background work mounted across app pages. */}
       <Route path="/app" element={isLoggedIn ? <DashboardPage account={account} /> : <Navigate to="/" />}>
         <Route path="settings" element={null} />
+        <Route path="trash" element={null} />
       </Route>
       {/* No auth gate: public share links work without an account. */}
       <Route path="/share/:token" element={<SharePage />} />

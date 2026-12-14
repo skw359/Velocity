@@ -9,6 +9,7 @@ const {
 } = require('./support/harness');
 
 const dataDir = isolate();
+const { partialPathFor } = require('../routes/uploads');
 let server;
 let client;
 let user;
@@ -135,11 +136,75 @@ test('a stale file at the destination is never mistaken for uploaded bytes', asy
   assert.ok(fs.readFileSync(stalePath).equals(data));
 });
 
+test('the file being replaced stays intact until the new one is complete, then goes to the trash', async () => {
+  const dest = path.join(root(), 'keep.txt');
+  fs.writeFileSync(dest, 'the original');
+  const data = crypto.randomBytes(CHUNK_SIZE + 10);
+  const rec = await newUploadOp(client, [{ relPath: 'keep.txt', size: data.length }]);
+  assert.strictEqual((await sendChunk(client, { name: 'keep.txt', index: 0, total: 2, size: data.length, data: data.subarray(0, CHUNK_SIZE), opId: rec.id })).status, 200);
+  assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'the original');
+  assert.strictEqual((await sendChunk(client, { name: 'keep.txt', index: 1, total: 2, size: data.length, data: Buffer.alloc(3), opId: rec.id })).status, 400);
+  assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'the original');
+  const listing = (await client.get('/api/list?path=/&drive=internal')).json().map((e) => e.name);
+  assert.ok(!listing.some((n) => n.startsWith('.velocity')), 'the partial file is hidden');
+
+  assert.strictEqual((await sendChunk(client, { name: 'keep.txt', index: 1, total: 2, size: data.length, data: data.subarray(CHUNK_SIZE), opId: rec.id })).status, 200);
+  assert.ok(fs.readFileSync(dest).equals(data));
+  assert.ok(!fs.existsSync(partialPathFor(dest)));
+  const trashed = (await client.get('/api/trash')).json().items.find((it) => it.name === 'keep.txt');
+  assert.ok(trashed, 'the replaced file is in the trash');
+  assert.strictEqual(trashed.reason, 'replaced');
+  const restored = (await client.post(`/api/trash/${trashed.id}/restore`)).json();
+  assert.strictEqual(restored.name, 'keep-1.txt', 'restoring next to the new file keeps both');
+  assert.strictEqual(fs.readFileSync(path.join(root(), 'keep-1.txt'), 'utf8'), 'the original');
+});
+
+test('a re-sent last chunk of a finished file is acknowledged without rewriting it', async () => {
+  const data = crypto.randomBytes(CHUNK_SIZE + 20);
+  const rec = await newUploadOp(client, [{ relPath: 'twice.bin', size: data.length }]);
+  assert.strictEqual((await uploadBuffer(client, { name: 'twice.bin', data, opId: rec.id })).status, 200);
+  assert.strictEqual((await client.get(`/api/upload-offset?opId=${rec.id}&file=twice.bin`)).json().offset, data.length);
+  const again = await sendChunk(client, { name: 'twice.bin', index: 1, total: 2, size: data.length, data: data.subarray(CHUNK_SIZE), opId: rec.id });
+  assert.strictEqual(again.status, 200);
+  assert.ok(fs.readFileSync(path.join(root(), 'twice.bin')).equals(data));
+  assert.ok(!(await client.get('/api/trash')).json().items.some((it) => it.name === 'twice.bin'));
+});
+
+test('canceling an upload removes its partial files', async () => {
+  const data = crypto.randomBytes(CHUNK_SIZE + 1);
+  const rec = await newUploadOp(client, [{ relPath: 'dir/gone.bin', size: data.length }]);
+  await sendChunk(client, { name: 'gone.bin', relPath: 'dir/gone.bin', index: 0, total: 2, size: data.length, data: data.subarray(0, CHUNK_SIZE), opId: rec.id });
+  const partial = partialPathFor(path.join(root(), 'dir', 'gone.bin'));
+  assert.ok(fs.existsSync(partial));
+  assert.strictEqual((await client.delete(`/api/operations/${rec.id}`)).status, 200);
+  for (let i = 0; i < 40 && fs.existsSync(partial); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(!fs.existsSync(partial));
+  assert.ok(!fs.existsSync(path.join(root(), 'dir', 'gone.bin')));
+});
+
+test('partial files of an upload idle for a day are removed; a recent one is kept', async () => {
+  const { cleanupAbandonedUploads } = require('../routes/uploads');
+  const { db } = require('../db');
+  const data = crypto.randomBytes(CHUNK_SIZE + 1);
+  const partials = {};
+  const ops = {};
+  for (const name of ['idle.bin', 'recent.bin']) {
+    ops[name] = await newUploadOp(client, [{ relPath: name, size: data.length }]);
+    await sendChunk(client, { name, index: 0, total: 2, size: data.length, data: data.subarray(0, CHUNK_SIZE), opId: ops[name].id });
+    partials[name] = partialPathFor(path.join(root(), name));
+    db.prepare(`UPDATE operations SET status = 'interrupted' WHERE id = ?`).run(ops[name].id);
+  }
+  db.prepare('UPDATE operations SET updatedAt = ? WHERE id = ?').run(new Date(Date.now() - 25 * 3600 * 1000).toISOString(), ops['idle.bin'].id);
+  assert.ok(await cleanupAbandonedUploads() >= 1);
+  assert.ok(!fs.existsSync(partials['idle.bin']));
+  assert.ok(fs.existsSync(partials['recent.bin']), 'an interrupted upload can still resume');
+});
+
 test('the last chunk trims a stale tail so the file ends at the declared size', async () => {
   const data = crypto.randomBytes(CHUNK_SIZE + 99);
   const dest = path.join(root(), 'tail.bin');
   assert.strictEqual((await sendChunk(client, { name: 'tail.bin', index: 0, total: 2, size: data.length, data: data.subarray(0, CHUNK_SIZE) })).status, 200);
-  fs.appendFileSync(dest, Buffer.alloc(5 * 1024 * 1024, 0xee)); // junk past the end, from elsewhere
+  fs.appendFileSync(partialPathFor(dest), Buffer.alloc(5 * 1024 * 1024, 0xee)); // junk past the end, from elsewhere
   assert.strictEqual((await sendChunk(client, { name: 'tail.bin', index: 1, total: 2, size: data.length, data: data.subarray(CHUNK_SIZE) })).status, 200);
   assert.ok(fs.readFileSync(dest).equals(data));
 });
@@ -150,7 +215,7 @@ test('a file cut short between chunks is caught instead of completed', async () 
   for (const index of [0, 1]) {
     await sendChunk(client, { name: 'cut.bin', index, total: 3, size: data.length, data: data.subarray(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE), opId: rec.id });
   }
-  fs.truncateSync(path.join(root(), 'cut.bin'), 1000);
+  fs.truncateSync(partialPathFor(path.join(root(), 'cut.bin')), 1000);
   const res = await sendChunk(client, { name: 'cut.bin', index: 2, total: 3, size: data.length, data: data.subarray(2 * CHUNK_SIZE), opId: rec.id });
   assert.strictEqual(res.status, 409);
   // The resume point never exceeds what is actually on disk.

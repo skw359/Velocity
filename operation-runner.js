@@ -23,14 +23,45 @@ class OpError extends Error {
 }
 
 // deps: { getSafePath(subpath, driveId, userId), isPathInside, findFreeTransferName,
-//         uniqueEntryNames, changed?(absPath) }. changed() is told about every path a
-// perform* added, removed or rewrote (cached folder sizes are dropped with it).
+//         uniqueEntryNames, changed?(absPath), trash?: { moveToTrash, has } }. changed() is
+// told about every path a perform* added, removed or rewrote (cached folder sizes are dropped
+// with it).
 let deps = {};
 function init(d) { deps = d || {}; }
 
 function changed(...paths) {
   if (typeof deps.changed !== 'function') return;
   for (const p of paths) if (p) deps.changed(p);
+}
+
+function present(p) {
+  try { fs.lstatSync(p); return true; } catch { return false; }
+}
+
+async function setAside({ userId, drive, dir, name, fullPath, reason, key }) {
+  if (!present(fullPath)) return;
+  if (deps.trash) await deps.trash.moveToTrash({ userId, drive, dir, name, fullPath, reason, key });
+  else await fs.promises.rm(fullPath, { recursive: true, force: true });
+  changed(fullPath);
+}
+
+// Hidden; the same key gives the same name, so a resume reuses it.
+function partialPathFor(destDir, key) {
+  const tag = crypto.createHash('sha256').update(String(key || crypto.randomBytes(8).toString('hex'))).digest('hex').slice(0, 16);
+  return path.join(destDir, `.velocity-partial-${tag}`);
+}
+
+// Whatever is at dest stays there until the copy is complete.
+async function copyIntoPlace(source, partial, dest, makeRoom) {
+  await fs.promises.rm(partial, { recursive: true, force: true });
+  try {
+    await fs.promises.cp(source, partial, { recursive: true, force: true });
+    await makeRoom();
+    await fs.promises.rename(partial, dest);
+  } catch (err) {
+    await fs.promises.rm(partial, { recursive: true, force: true }).catch(() => {});
+    throw err;
+  }
 }
 
 function requireItemName(name, what = 'item') {
@@ -42,11 +73,13 @@ function requireNewName(name, what) {
   if (!isValidItemName(name) || /[\\/]/.test(name)) throw new OpError(400, `Invalid ${what}.`);
 }
 
-// opts.fixedName pins the resolved target name across resumes; opts.strictConflict
-// reproduces the endpoint's 409 behavior.
+// opts.fixedName pins the resolved target name across resumes; opts.onName(name) pins it
+// before anything is written; opts.key lets a resumed attempt recognize its first attempt's
+// work; opts.strictConflict reproduces the endpoint's 409 behavior.
 async function performTransferItem(args, opts = {}) {
   const { userId, name, sourcePath = '/', sourceDrive = 'internal', destPath = '/', destDrive = 'internal', mode, conflict } = args;
   const strict = !!opts.strictConflict;
+  const key = opts.key || null;
   if (!name) throw new OpError(400, 'Item name not provided.');
   requireItemName(name);
   if (mode !== 'copy' && mode !== 'move') throw new OpError(400, 'Invalid transfer mode.');
@@ -65,6 +98,15 @@ async function performTransferItem(args, opts = {}) {
   }
   if (!fs.existsSync(sourceFullPath)) throw new OpError(404, 'Source item not found.');
 
+  // Resumed after the old item went to the trash: what is here now is our finished copy.
+  if (key && opts.fixedName && present(destFullPath) && deps.trash && deps.trash.has(userId, key)) {
+    if (mode === 'move') {
+      await fs.promises.rm(sourceFullPath, { recursive: true, force: true });
+      changed(sourceFullPath);
+    }
+    return { destName };
+  }
+
   const sourceStats = await fs.promises.stat(sourceFullPath);
   if (sourceStats.isDirectory() && deps.isPathInside(sourceFullPath, destDir)) {
     throw new OpError(400, 'Cannot move or copy a folder into itself.');
@@ -75,38 +117,33 @@ async function performTransferItem(args, opts = {}) {
   }
 
   if (!opts.fixedName && fs.existsSync(destFullPath)) {
-    if (conflict === 'rename') {
+    const ontoItself = path.resolve(destFullPath) === path.resolve(sourceFullPath);
+    if (conflict === 'rename' || (conflict === 'replace' && ontoItself)) {
       destName = deps.findFreeTransferName(destDir, name, sourceStats.isDirectory());
       destFullPath = path.join(destDir, destName);
-    } else if (conflict === 'replace') {
-      if (path.resolve(destFullPath) === path.resolve(sourceFullPath)) {
-        destName = deps.findFreeTransferName(destDir, name, sourceStats.isDirectory());
-        destFullPath = path.join(destDir, destName);
-      } else {
-        await fs.promises.rm(destFullPath, { recursive: true, force: true });
-      }
-    } else if (strict) {
+    } else if (conflict !== 'replace' && strict) {
       throw new OpError(409, 'An item with the same name already exists here.');
     }
-    // Non-strict with no decision: overwrite below.
+    // 'replace', or non-strict with no decision: the item there is set aside below.
   }
+  if (opts.onName) opts.onName(destName);
+
+  const makeRoom = () => {
+    if (path.resolve(destFullPath) === path.resolve(sourceFullPath)) return undefined;
+    return setAside({ userId, drive: destDrive, dir: destPath, name: destName, fullPath: destFullPath, reason: 'replaced', key });
+  };
+  const partial = partialPathFor(destDir, key);
 
   if (mode === 'copy') {
-    await fs.promises.cp(sourceFullPath, destFullPath, { recursive: true, force: true });
+    await copyIntoPlace(sourceFullPath, partial, destFullPath, makeRoom);
   } else {
-    // Ensure the rename target is clear (overwrite semantics on resume/replace).
-    if (fs.existsSync(destFullPath) && path.resolve(destFullPath) !== path.resolve(sourceFullPath)) {
-      await fs.promises.rm(destFullPath, { recursive: true, force: true });
-    }
+    await makeRoom();
     try {
       await fs.promises.rename(sourceFullPath, destFullPath);
     } catch (renameErr) {
-      if (renameErr.code === 'EXDEV') {
-        await fs.promises.cp(sourceFullPath, destFullPath, { recursive: true, force: true });
-        await fs.promises.rm(sourceFullPath, { recursive: true, force: true });
-      } else {
-        throw renameErr;
-      }
+      if (renameErr.code !== 'EXDEV') throw renameErr;
+      await copyIntoPlace(sourceFullPath, partial, destFullPath, async () => {});
+      await fs.promises.rm(sourceFullPath, { recursive: true, force: true });
     }
     changed(sourceFullPath);
   }
@@ -140,13 +177,12 @@ async function performDuplicate({ userId, name, path: currentPath = '/', drive =
   return { copyName };
 }
 
-async function performDelete({ userId, name, path: currentPath = '/', drive = 'internal' } = {}) {
+async function performDelete({ userId, name, path: currentPath = '/', drive = 'internal', key = null } = {}) {
   if (!name) throw new OpError(400, 'Invalid target name.');
   requireItemName(name, 'target');
   const fullPath = deps.getSafePath(path.join(currentPath, name), drive, userId);
   if (!fullPath) throw new OpError(400, 'Invalid path.');
-  await fs.promises.rm(fullPath, { recursive: true, force: true });
-  changed(fullPath);
+  await setAside({ userId, drive, dir: currentPath, name, fullPath, reason: 'deleted', key });
 }
 
 // Writes `build(partial)` into a .partial sibling of finalPath, then renames it into place,
@@ -307,11 +343,14 @@ async function performItem(op, item) {
   switch (op.type) {
     case 'copy':
     case 'move': {
-      const r = await performTransferItem(
+      await performTransferItem(
         { userId: op.user, name: item.name, sourcePath: item.sourcePath, sourceDrive: item.sourceDrive, destPath: op.destPath, destDrive: op.destDrive, mode: op.type, conflict: item.conflict },
-        { fixedName: item.targetName || undefined },
+        {
+          fixedName: item.targetName || undefined,
+          key: `${op.id}:${item.id}`,
+          onName: (destName) => { if (!item.targetName) store.setItemTarget(op.id, item.id, destName); },
+        },
       );
-      if (!item.targetName && r && r.destName) store.setItemTarget(op.id, item.id, r.destName);
       return;
     }
     case 'duplicate': {
@@ -320,7 +359,7 @@ async function performItem(op, item) {
       return;
     }
     case 'delete':
-      return performDelete({ userId: op.user, name: item.name, path: item.sourcePath, drive: item.sourceDrive });
+      return performDelete({ userId: op.user, name: item.name, path: item.sourcePath, drive: item.sourceDrive, key: `${op.id}:${item.id}` });
     case 'extract':
       return performExtract({ userId: op.user, name: item.name, path: item.sourcePath, drive: item.sourceDrive, opId: op.id });
     case 'compress':

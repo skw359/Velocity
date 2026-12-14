@@ -62,6 +62,9 @@ module.exports = {
   // everyone else. 'open': anyone who can reach the server can create an account.
   SIGNUP_MODE: String(env.VELOCITY_SIGNUP || '').trim().toLowerCase() === 'open' ? 'open' : 'closed',
 
+  // 0 keeps trashed items until the trash is emptied.
+  TRASH_RETENTION_DAYS: intSetting('VELOCITY_TRASH_DAYS', 30, 0),
+
   LOG_LEVEL: env.VELOCITY_LOG_LEVEL || 'info',
   LOG_MAX_BYTES: intSetting('VELOCITY_LOG_MAX_SIZE_MB', 20, 1) * 1024 * 1024,
   LOG_MAX_FILES: intSetting('VELOCITY_LOG_MAX_FILES', 5, 1),

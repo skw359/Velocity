@@ -49,6 +49,7 @@ migrate([
   'ALTER TABLE operations ADD COLUMN bytesDone INTEGER DEFAULT 0',
   'ALTER TABLE operations ADD COLUMN sizeTotal INTEGER DEFAULT 0',
   'CREATE INDEX IF NOT EXISTS idx_op_items_order ON operation_items (opId, idx)',
+  'ALTER TABLE operations ADD COLUMN partialsCleared INTEGER DEFAULT 0',
 ]);
 
 logger.info(`[Operations] Store ready (${driver}) at ${DB_FILE}.`);
@@ -331,6 +332,18 @@ function reapStaleUploads(maxAgeMs) {
   return r.changes || 0;
 }
 
+// An interrupted upload can still resume, so callers wait long after the last chunk.
+function abandonedUploads(cutoffIso) {
+  const rows = db
+    .prepare(`SELECT * FROM operations WHERE type='upload' AND status IN ('interrupted','canceled','failed') AND updatedAt < ? AND COALESCE(partialsCleared, 0) = 0 LIMIT 200`)
+    .all(cutoffIso);
+  return attachAll(rows);
+}
+
+function markPartialsCleared(id) {
+  db.prepare(`UPDATE operations SET partialsCleared = 1 WHERE id = ?`).run(id);
+}
+
 function isCanceled(id) {
   const row = db.prepare(`SELECT status FROM operations WHERE id=?`).get(id);
   return !!row && row.status === 'canceled';
@@ -371,6 +384,8 @@ module.exports = {
   requeueUnfinished,
   recountActive,
   reapStaleUploads,
+  abandonedUploads,
+  markPartialsCleared,
   isCanceled,
   getStatus,
   close,

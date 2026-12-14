@@ -37,8 +37,8 @@ export default function DeleteModal({ show, name, path, drive, isMass, selectedI
 
   const title = isMass ? 'Delete Selected Items' : 'Delete Item';
   const message = isMass
-    ? <>Are you sure you want to permanently delete these <span className="modal-filename">{selectedItems.size} items</span>?<br /><br />This action cannot be undone.</>
-    : <>Are you sure you want to delete <span className="modal-filename">{name}</span>?<br /><br />This action cannot be undone.</>;
+    ? <>Move these <span className="modal-filename">{selectedItems.size} items</span> to the trash?<br /><br />You can restore them from the Trash.</>
+    : <>Move <span className="modal-filename">{name}</span> to the trash?<br /><br />You can restore it from the Trash.</>;
 
   return (
     <div className={`modal-overlay${visible ? ' show' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -52,7 +52,7 @@ export default function DeleteModal({ show, name, path, drive, isMass, selectedI
         <p className="modal-message">{message}</p>
         <div className="modal-buttons">
           <button className="modal-button modal-button-cancel" disabled={loading} onClick={onClose}>Cancel</button>
-          <button className="modal-button modal-button-delete" disabled={loading} onClick={handleDelete}>Delete</button>
+          <button className="modal-button modal-button-delete" disabled={loading} onClick={handleDelete}>Move to trash</button>
         </div>
       </div>
     </div>
