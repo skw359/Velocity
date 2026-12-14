@@ -332,10 +332,9 @@ async function readdirSafe(dir) {
     }
 }
 
-// Filesystem bookkeeping (and this app's own 'cache') never shown in listings or search.
-// The Windows names also appear on NTFS/exFAT volumes mounted on Linux.
+// Filesystem bookkeeping never shown in listings or search. The Windows names also
+// appear on NTFS/exFAT volumes mounted on Linux.
 const HIDDEN_SYSTEM_ENTRIES = new Set([
-    'cache',
     '$RECYCLE.BIN',
     'System Volume Information',
     'lost+found',
@@ -362,14 +361,44 @@ function userRootById(userId) {
     return typeof userId === 'string' && /^[A-Za-z0-9_-]+$/.test(userId) ? path.join(CONTENT_DIR, 'u', userId) : null;
 }
 
-// Thumbnails and transcodes live in the account's own tree so no other account can
-// reach them.
+// Thumbnails and transcodes, per account, outside the account's tree so they never take a
+// name the user might want.
+const CACHE_ROOT = path.join(CONTENT_DIR, '.cache');
+
+function cacheDirById(userId) {
+    return userRootById(userId) ? path.join(CACHE_ROOT, userId) : null;
+}
+
 function userCacheDir(user) {
-    const root = user && userRootById(user.id);
-    if (!root) return null;
-    const dir = path.join(root, 'cache');
+    const dir = user && cacheDirById(user.id);
+    if (!dir) return null;
     try { fs.mkdirSync(dir, { recursive: true }); } catch { /* best effort */ }
     return dir;
+}
+
+// Runs once: the marker stops a later run taking a 'cache' folder the user made since.
+async function migrateLegacyCaches() {
+    const marker = path.join(CACHE_ROOT, '.moved-from-accounts');
+    if (fs.existsSync(marker)) return 0;
+    let ids = [];
+    try { ids = await fs.promises.readdir(path.join(CONTENT_DIR, 'u')); } catch { /* no accounts yet */ }
+    await fs.promises.mkdir(CACHE_ROOT, { recursive: true });
+    let moved = 0;
+    for (const id of ids) {
+        const dest = cacheDirById(id);
+        if (!dest) continue;
+        const legacy = path.join(userRootById(id), 'cache');
+        try {
+            if (!(await fs.promises.lstat(legacy)).isDirectory() || fs.existsSync(dest)) continue;
+            await fs.promises.rename(legacy, dest);
+            moved++;
+        } catch (e) {
+            if (e.code !== 'ENOENT') logger.warn(`[Cache] Could not move ${legacy}: ${e.message}`);
+        }
+    }
+    await fs.promises.writeFile(marker, '');
+    if (moved) logger.info(`[Cache] Moved the preview cache of ${moved} account(s) out of their files.`);
+    return moved;
 }
 
 // External drives are shared hardware. user.externalDrives is 'none' | 'ro' | 'rw'.
@@ -409,7 +438,9 @@ module.exports = {
     isHiddenSystemEntry,
     getDriveRoot,
     userRootById,
+    cacheDirById,
     userCacheDir,
+    migrateLegacyCaches,
     canReadDrive,
     canWriteDrive,
     getSafePath,

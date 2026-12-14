@@ -120,7 +120,8 @@ Everything is stored next to `server.js` unless `VELOCITY_DATA_DIR` says otherwi
 
 | Path | Contents |
 | --- | --- |
-| `content/` | Uploaded files, in one folder per user. Each user's `cache/` folder holds their thumbnails and previews. |
+| `content/` | Uploaded files, in one folder per user. |
+| `content/.cache/` | Each user's thumbnails and previews. |
 | `content/.trash/` | Each user's trash for internal storage. On an external drive, the trash is a hidden `.velocity-trash` folder at the drive's root. |
 | `operations.db` | Accounts, login sessions, long-running operations, and what is in the trash. |
 | `shares.json` | Share links. |

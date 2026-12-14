@@ -118,9 +118,9 @@ module.exports = function accountRoutes({ sessionStore }) {
     userStore.remove(target.id);
     sessionStore.destroyUserSessions(target.id);
     if (deleteFiles) {
-      const root = drives.userRootById(target.id);
-      if (root) {
-        await fs.promises.rm(root, { recursive: true, force: true }).catch((e) => {
+      for (const dir of [drives.userRootById(target.id), drives.cacheDirById(target.id)]) {
+        if (!dir) continue;
+        await fs.promises.rm(dir, { recursive: true, force: true }).catch((e) => {
           logger.error(`[Admin] Could not remove storage for '${target.username}': ${e.message}`);
         });
       }

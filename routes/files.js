@@ -353,8 +353,6 @@ module.exports = function fileRoutes() {
         }
     });
 
-    // Previews made by the transcoding queue live in the account's cache folder, which
-    // /content serves as /content/cache/<name>.
     function previewLookup(req, res, nameFor) {
         const sourcePath = str(req.query.path);
         if (!sourcePath) return res.status(400).json({ message: 'Missing file path.' });
@@ -363,7 +361,7 @@ module.exports = function fileRoutes() {
         if (!cacheDir || !isValidItemName(fileName)) return res.status(404).json({ message: 'Preview not available or still processing.' });
         fs.access(path.join(cacheDir, fileName), fs.constants.F_OK, (err) => {
             if (err) return res.status(404).json({ message: 'Preview not available or still processing.' });
-            res.json({ previewUrl: `/content/cache/${encodeURIComponent(fileName)}` });
+            res.json({ previewUrl: `/preview-cache/${encodeURIComponent(fileName)}` });
         });
     }
 
