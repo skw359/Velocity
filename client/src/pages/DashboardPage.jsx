@@ -31,6 +31,7 @@ import ShareModal from '../components/modals/ShareModal';
 import ConflictModal from '../components/modals/ConflictModal';
 import SettingsPage from './SettingsPage';
 import TrashPage from './TrashPage';
+import SharesPage from './SharesPage';
 import '../styles/global.css';
 
 // Deepest folder holding every path, e.g. /A/B and /A/C -> /A.
@@ -41,12 +42,13 @@ function commonFolder(paths) {
   return `/${common.join('/')}`;
 }
 
-const PAGE_TITLES = { settings: 'Settings', trash: 'Trash' };
+const PAGE_TITLES = { settings: 'Settings', trash: 'Trash', shares: 'Shared links' };
 
 function DashboardContent({ account }) {
   const isSettingsPage = !!useMatch('/app/settings');
   const isTrashPage = !!useMatch('/app/trash');
-  const routePage = isSettingsPage ? 'settings' : isTrashPage ? 'trash' : 'files';
+  const isSharesPage = !!useMatch('/app/shares');
+  const routePage = isSettingsPage ? 'settings' : isTrashPage ? 'trash' : isSharesPage ? 'shares' : 'files';
   const { state, dispatch, longOpStart, longOpStop, showOpError } = useAppContext();
   const { loadStorageInfo } = useLoadStorage();
   usePolling();
@@ -56,6 +58,7 @@ function DashboardContent({ account }) {
   const [pageFading, setPageFading] = useState(false);
   const settingsVisible = shownPage === 'settings';
   const trashVisible = shownPage === 'trash';
+  const sharesVisible = shownPage === 'shares';
   const filesVisible = shownPage === 'files';
 
   useEffect(() => {
@@ -506,6 +509,9 @@ function DashboardContent({ account }) {
         </div>
         <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!trashVisible}>
           <TrashPage active={trashVisible && !pageFading} onChanged={handleOpComplete} />
+        </div>
+        <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!sharesVisible}>
+          <SharesPage active={sharesVisible && !pageFading} />
         </div>
         <div className={`content${pageFading ? ' fading' : ''}`} ref={contentRef} hidden={!filesVisible}>
           <TransferBar onConfirm={handleTransferConfirm} onCancel={handleTransferCancel} />

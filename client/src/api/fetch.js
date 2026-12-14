@@ -359,14 +359,21 @@ export async function apiCreateSelectionShare(items) {
   return res.json();
 }
 
-// access: 'public' (anyone with the link) or 'restricted' (owner only).
-export async function apiSetShareAccess(token, access) {
+// changes: any of { access: 'public' | 'restricted', expiresAt: ISO | null, password: string | null }.
+export async function apiUpdateShare(token, changes) {
   const res = await fetchWithAuthCheck(`/api/share/${encodeURIComponent(token)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ access }),
+    body: JSON.stringify(changes),
   });
-  if (!res.ok) throw new Error('Failed to update share link');
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Could not update the share link.');
+  return data;
+}
+
+export async function apiListShares() {
+  const res = await fetchWithAuthCheck('/api/shares');
+  if (!res.ok) throw new Error('Could not load your share links.');
   return res.json();
 }
 
@@ -381,6 +388,19 @@ export async function apiShareMeta(token) {
   const res = await fetch(`/api/public/share/${encodeURIComponent(token)}`);
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
+}
+
+// Returns 'ok', 'wrong_password' or 'too_many_attempts'.
+export async function apiUnlockShare(token, password) {
+  const res = await fetch(`/api/public/share/${encodeURIComponent(token)}/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  if (res.ok) return 'ok';
+  if (res.status === 429) return 'too_many_attempts';
+  if (res.status === 401) return 'wrong_password';
+  throw new Error('Could not open this link.');
 }
 
 export async function apiShareList(token, subpath = '') {

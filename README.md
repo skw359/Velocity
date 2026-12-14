@@ -22,7 +22,7 @@ It runs on Windows and Linux.
 - Compress and extract archives.
 - Preview images, video, audio, PDFs, and code in the browser.
 - Edit text and code files in the browser.
-- Share a file or folder with a link, and turn the link off later.
+- Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** lists every link you have made so you can change or remove it.
 - Live widgets for storage, bandwidth, and network use.
 - Progress tracking for long operations like large copies.
 
@@ -134,7 +134,7 @@ These are all excluded from git. Back them up if the data matters to you, and ne
 
 - **No HTTPS built in.** The server speaks plain HTTP. If you expose it beyond your own network, put it behind a reverse proxy that provides HTTPS, such as Caddy or nginx, and set `VELOCITY_HOST=127.0.0.1` so only the proxy can reach it. Tailscale is another option. With HTTPS in front, the login cookie is marked Secure and browsers are told to stay on HTTPS.
 - **Passwords** are hashed with bcrypt and must be at least 8 characters. Repeated failed sign-ins from one address are slowed down.
-- **Share links** work without a login. Anyone who has a link can open what it points to, so only send links to people you trust.
+- **Share links** work without a login. Anyone who has a public link can open what it points to, so only send links to people you trust, or give the link a password or an expiry date. Wrong share passwords from one address are slowed down, like sign-ins.
 - **Uploaded web pages don't run.** HTML, SVG and other files a browser could execute are served as downloads, with a policy that blocks scripts, so a shared or uploaded file can't act as the people who open it.
 - **Requests from other sites are refused.** Changes must come from Velocity's own pages, so another website (or another service on the same machine) can't act through a signed-in browser.
 - **Files are not encrypted on disk.** An end-to-end encryption design exists in [E2EE-DESIGN.md](E2EE-DESIGN.md), but it is a draft and is not implemented.

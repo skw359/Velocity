@@ -1,37 +1,33 @@
 import { useState, useEffect, useRef } from 'react';
-import { apiGetShare, apiCreateShare, apiCreateSelectionShare, apiSetShareAccess, apiRevokeShare } from '../../api/fetch';
+import { apiGetShare, apiCreateShare, apiCreateSelectionShare, apiUpdateShare, apiRevokeShare } from '../../api/fetch';
 import { useModalTransition } from '../../hooks/useModalTransition';
+import { copyText } from '../../utils/clipboard';
+import { formatDate } from '../../utils/format';
 
-// The Clipboard API needs a secure context; on plain-http LANs fall back to execCommand.
-async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch { /* fall through to legacy path */ }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(ta);
-    return ok;
-  } catch {
-    return false;
-  }
+const PASSWORD_MIN_LENGTH = 6;
+const EXPIRY_PRESETS = [
+  { value: '1', label: 'In 1 day', days: 1 },
+  { value: '7', label: 'In 7 days', days: 7 },
+  { value: '30', label: 'In 30 days', days: 30 },
+];
+
+function localDateValue(date) {
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // `items` ([{ name, path, drive }]) shares a multi-selection as one link instead of one item.
-export default function ShareModal({ show, name, type, path, drive, items, onClose }) {
+// `initialShare` opens an existing link directly, skipping the lookup.
+export default function ShareModal({ show, name, type, path, drive, items, initialShare, onClose, onChanged }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [share, setShare] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState(null);
+  const [pickingDate, setPickingDate] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [password, setPassword] = useState('');
   const copyTimer = useRef(null);
 
   const { mounted, visible } = useModalTransition(show);
@@ -39,10 +35,14 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
   // On open, look up whether this item already has a share link. A selection skips the
   // lookup: creating its link hands back the existing one.
   useEffect(() => {
-    if (!show || (!name && !items)) return;
-    setShare(null);
+    if (!show || (!name && !items && !initialShare)) return;
+    setShare(initialShare || null);
     setCopied(false);
-    if (items) { setLoading(false); return; }
+    setError(null);
+    setPickingDate(false);
+    setEditingPassword(false);
+    setPassword('');
+    if (items || initialShare) { setLoading(false); return; }
     setLoading(true);
     let cancelled = false;
     (async () => {
@@ -56,7 +56,7 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
       }
     })();
     return () => { cancelled = true; };
-  }, [show, name, path, drive, items]);
+  }, [show, name, path, drive, items, initialShare]);
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
@@ -64,14 +64,17 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
 
   const fullUrl = share ? `${window.location.origin}${share.url}` : '';
   const isPublic = share?.access === 'public';
-  const noun = items ? 'items' : type === 'folder' ? 'folder' : 'file';
-  const these = items ? 'these' : 'this';
+  const displayName = initialShare ? initialShare.name : items ? `${items.length} items` : name;
+  const kind = initialShare ? initialShare.type : items ? 'selection' : type;
+  const noun = kind === 'selection' ? 'items' : kind === 'folder' ? 'folder' : 'file';
+  const these = kind === 'selection' ? 'these' : 'this';
 
   const handleCreate = async () => {
     setBusy(true);
     try {
       const { share } = items ? await apiCreateSelectionShare(items) : await apiCreateShare(name, path, drive);
       setShare(share);
+      onChanged?.();
     } catch (e) {
       alert(e.message || 'Could not create share link.');
     } finally {
@@ -90,16 +93,71 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
     }
   };
 
-  const handleToggleAccess = async (e) => {
-    const access = e.target.checked ? 'public' : 'restricted';
+  const applyChange = async (changes, optimistic) => {
     const prev = share;
-    setShare({ ...share, access }); // optimistic
+    if (optimistic) setShare({ ...share, ...optimistic });
+    setSaving(true);
+    setError(null);
     try {
-      const { share: updated } = await apiSetShareAccess(share.token, access);
+      const { share: updated } = await apiUpdateShare(share.token, changes);
       setShare(updated);
-    } catch (err) {
+      onChanged?.();
+      return true;
+    } catch (e) {
       setShare(prev);
-      alert(err.message || 'Could not update link access.');
+      setError(e.message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleAccess = (e) => {
+    const access = e.target.checked ? 'public' : 'restricted';
+    applyChange({ access }, { access });
+  };
+
+  const handleExpiryChoice = async (e) => {
+    const choice = e.target.value;
+    if (choice === 'never') {
+      setPickingDate(false);
+      if (share.expiresAt) applyChange({ expiresAt: null });
+      return;
+    }
+    if (choice === 'date') {
+      setPickingDate(true);
+      return;
+    }
+    const preset = EXPIRY_PRESETS.find((p) => p.value === choice);
+    const expiresAt = new Date(Date.now() + preset.days * 86400000).toISOString();
+    if (await applyChange({ expiresAt })) setPickingDate(false);
+  };
+
+  const handleExpiryDate = async (e) => {
+    if (!e.target.value) return;
+    // The link works through the whole of the chosen day.
+    const expiresAt = new Date(`${e.target.value}T23:59:59.999`).toISOString();
+    if (await applyChange({ expiresAt })) setPickingDate(false);
+  };
+
+  const handlePasswordToggle = (e) => {
+    setError(null);
+    if (e.target.checked) {
+      setEditingPassword(true);
+    } else if (share.hasPassword) {
+      setEditingPassword(false);
+      applyChange({ password: null });
+    } else {
+      setEditingPassword(false);
+      setPassword('');
+    }
+  };
+
+  const handleSavePassword = async (e) => {
+    e.preventDefault();
+    if (await applyChange({ password })) {
+      setEditingPassword(false);
+      setPassword('');
     }
   };
 
@@ -109,12 +167,21 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
       await apiRevokeShare(share.token);
       setShare(null);
       setCopied(false);
+      onChanged?.();
+      if (initialShare) onClose();
     } catch (e) {
       alert(e.message || 'Could not remove share link.');
     } finally {
       setBusy(false);
     }
   };
+
+  const expiryChoice = share?.expiresAt || pickingDate ? 'date' : 'never';
+  const expiryText = !share?.expiresAt
+    ? 'The link works until you remove it.'
+    : share.expired
+      ? `This link expired on ${formatDate(share.expiresAt)}. Pick a new date to turn it back on.`
+      : `The link stops working on ${formatDate(share.expiresAt)}.`;
 
   return (
     <div className={`modal-overlay${visible ? ' show' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -129,7 +196,7 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
           </svg>
         </div>
         <h3 className="modal-title">Share</h3>
-        <p className="share-subtitle">{items ? `${items.length} items` : name}</p>
+        <p className="share-subtitle">{displayName}</p>
 
         {loading ? (
           <p className="share-status">Loading…</p>
@@ -160,20 +227,93 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
               </button>
             </div>
 
-            <div className="share-access-row">
-              <div className="share-access-info">
-                <span className="share-access-label">Anyone with the link can view</span>
-                <span className="share-access-desc">
-                  {isPublic
-                    ? `Anyone with this link can open and view ${these} ${noun}, no account needed.`
-                    : `Only you can open this link while signed in. Turn on to let anyone view ${these} ${noun}.`}
-                </span>
+            <div className="share-options">
+              <div className="share-access-row">
+                <div className="share-access-info">
+                  <span className="share-access-label">Anyone with the link can view</span>
+                  <span className="share-access-desc">
+                    {isPublic
+                      ? `Anyone with this link can open and view ${these} ${noun}, no account needed.`
+                      : `Only you can open this link while signed in. Turn on to let anyone view ${these} ${noun}.`}
+                  </span>
+                </div>
+                <label className="toggle-switch">
+                  <input type="checkbox" checked={isPublic} disabled={saving} onChange={handleToggleAccess} aria-label="Anyone with the link can view" />
+                  <span className="toggle-slider"></span>
+                </label>
               </div>
-              <label className="toggle-switch">
-                <input type="checkbox" checked={isPublic} onChange={handleToggleAccess} />
-                <span className="toggle-slider"></span>
-              </label>
+
+              <div className="share-access-row share-option-stack">
+                <div className="share-option-head">
+                  <div className="share-access-info">
+                    <span className="share-access-label">Link expires</span>
+                    <span className={`share-access-desc${share.expired ? ' share-access-warning' : ''}`}>{expiryText}</span>
+                  </div>
+                  <select className="share-select" value={expiryChoice} disabled={saving} onChange={handleExpiryChoice} aria-label="Link expires">
+                    <option value="never">Never</option>
+                    {EXPIRY_PRESETS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                    <option value="date">On a date…</option>
+                  </select>
+                </div>
+                {expiryChoice === 'date' && (
+                  <input
+                    className="share-link-input"
+                    type="date"
+                    aria-label="Expiry date"
+                    min={localDateValue(Date.now())}
+                    value={share.expiresAt && !share.expired ? localDateValue(share.expiresAt) : ''}
+                    disabled={saving}
+                    onChange={handleExpiryDate}
+                  />
+                )}
+              </div>
+
+              <div className="share-access-row share-option-stack">
+                <div className="share-option-head">
+                  <div className="share-access-info">
+                    <span className="share-access-label">Require a password</span>
+                    <span className="share-access-desc">
+                      {share.hasPassword
+                        ? "Visitors must enter the password before they see anything. You don't need it."
+                        : 'Ask visitors for a password before they see anything.'}
+                    </span>
+                  </div>
+                  <label className="toggle-switch">
+                    <input type="checkbox" checked={share.hasPassword || editingPassword} disabled={saving} onChange={handlePasswordToggle} aria-label="Require a password" />
+                    <span className="toggle-slider"></span>
+                  </label>
+                </div>
+                {editingPassword ? (
+                  <>
+                    <form className="share-link-row share-password-form" onSubmit={handleSavePassword}>
+                      <input
+                        className="share-link-input"
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-label="Link password"
+                        placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoFocus
+                      />
+                      <button className="share-copy-btn" type="submit" disabled={saving || password.length < PASSWORD_MIN_LENGTH}>
+                        {saving ? 'Saving…' : 'Save'}
+                      </button>
+                    </form>
+                    {share.hasPassword && (
+                      <button className="share-text-btn" onClick={() => { setEditingPassword(false); setPassword(''); }}>
+                        Keep the current password
+                      </button>
+                    )}
+                  </>
+                ) : share.hasPassword && (
+                  <button className="share-text-btn" onClick={() => setEditingPassword(true)}>Change password</button>
+                )}
+              </div>
             </div>
+
+            {error && <p className="share-error" role="alert">{error}</p>}
 
             <div className="share-footer">
               <button className="share-revoke-btn" disabled={busy} onClick={handleRevoke}>

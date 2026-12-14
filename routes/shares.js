@@ -3,10 +3,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
 const archiver = require('archiver');
+const bcrypt = require('bcrypt');
+const config = require('../config');
 const logger = require('../logger');
+const auth = require('../auth');
 const bandwidth = require('../bandwidth');
 const drives = require('../drives');
 const shareStore = require('../share-store');
@@ -16,27 +20,79 @@ const { sendUserFile, applyUserContentHeaders } = require('../user-content');
 const { str, assertReadable, resolveSelection, countDownloadBytes } = require('./helpers');
 
 const form = multer({ limits: { fields: 20, fieldSize: 64 * 1024, files: 0, parts: 30 } }).none();
+const unlockJson = express.json({ limit: '4kb' });
+
+const PASSWORD_MIN_LENGTH = 6;
+const PASSWORD_MAX_BYTES = 72; // bcrypt ignores everything past 72 bytes
+const MAX_EXPIRY_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+const UNLOCK_COOKIE = 'velocity.share';
+const UNLOCK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Never exposes the share's on-disk path or drive.
-function publicShare(rec) {
+function ownerShare(rec) {
     return {
         token: rec.token,
         name: rec.name,
         type: rec.type,
         access: rec.access,
         createdAt: rec.createdAt,
+        expiresAt: rec.expiresAt || null,
+        expired: shareStore.isExpired(rec),
+        hasPassword: !!rec.passwordHash,
         url: `/share/${rec.token}`,
     };
+}
+
+// Bound to the current hash, so changing the password signs out everyone who unlocked the link.
+let unlockKey = null;
+function unlockProof(rec) {
+    if (!unlockKey) unlockKey = crypto.createHmac('sha256', auth.getSessionSecret()).update('share-unlock').digest();
+    return crypto.createHmac('sha256', unlockKey).update(`${rec.token}\n${rec.passwordHash}`).digest('base64url');
+}
+
+function cookieValues(req, name) {
+    const values = [];
+    for (const part of String(req.headers.cookie || '').split(';')) {
+        const i = part.indexOf('=');
+        if (i > 0 && part.slice(0, i).trim() === name) values.push(part.slice(i + 1).trim());
+    }
+    return values;
+}
+
+function isUnlocked(req, rec) {
+    const want = Buffer.from(unlockProof(rec));
+    return cookieValues(req, UNLOCK_COOKIE).some((v) => {
+        const got = Buffer.from(v);
+        return got.length === want.length && crypto.timingSafeEqual(got, want);
+    });
+}
+
+function unlockCookieOptions(req, rec) {
+    const untilExpiry = rec.expiresAt ? Date.parse(rec.expiresAt) - Date.now() : Infinity;
+    return {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: config.SECURE_COOKIES === 'auto' ? req.secure : config.SECURE_COOKIES,
+        path: `/api/public/share/${rec.token}`,
+        maxAge: Math.max(0, Math.min(UNLOCK_MAX_AGE_MS, untilExpiry)),
+    };
+}
+
+function gateShare(req, rec) {
+    if (!rec) return [404, 'not_found'];
+    if (shareStore.isExpired(rec)) return [410, 'expired'];
+    // 'restricted' means the owner only; any other signed-in account is a stranger.
+    const isOwner = shareStore.isOwner(rec, req.session.userId);
+    if (rec.access !== 'public' && !isOwner) return [403, 'login_required'];
+    if (rec.passwordHash && !isOwner && !isUnlocked(req, rec)) return [401, 'password_required'];
+    return null;
 }
 
 // Sends the error response itself and returns null on failure.
 function resolveShare(req, res) {
     const rec = shareStore.get(str(req.params.token));
-    if (!rec) { res.status(404).json({ error: 'not_found' }); return null; }
-    // 'restricted' means the owner only; any other signed-in account is a stranger.
-    if (rec.access !== 'public' && !shareStore.isOwner(rec, req.session.userId)) {
-        res.status(403).json({ error: 'login_required' }); return null;
-    }
+    const refused = gateShare(req, rec);
+    if (refused) { res.status(refused[0]).json({ error: refused[1] }); return null; }
     // A link can't outlive its owner's access. Checked per view, so reinstating the
     // account brings its links back.
     const owner = userStore.getById(rec.ownerId);
@@ -91,6 +147,56 @@ function streamShareZip(res, fileName, fill) {
     archive.finalize().catch(() => { /* surfaced via 'error' above */ });
 }
 
+function parseShareChanges(body) {
+    const changes = {};
+    if (body.access !== undefined) {
+        if (body.access !== 'public' && body.access !== 'restricted') return { error: 'Access must be public or restricted.' };
+        changes.access = body.access;
+    }
+    if (body.expiresAt !== undefined) {
+        if (body.expiresAt === null || body.expiresAt === '') {
+            changes.expiresAt = null;
+        } else {
+            const at = typeof body.expiresAt === 'string' ? Date.parse(body.expiresAt) : NaN;
+            if (!Number.isFinite(at)) return { error: 'That expiry date is not valid.' };
+            if (at <= Date.now()) return { error: 'Pick an expiry date in the future.' };
+            if (at > Date.now() + MAX_EXPIRY_MS) return { error: 'Pick an expiry date within ten years.' };
+            changes.expiresAt = new Date(at).toISOString();
+        }
+    }
+    if (body.password !== undefined) {
+        if (body.password === null || body.password === '') {
+            changes.password = null;
+        } else if (typeof body.password !== 'string') {
+            return { error: 'The password must be text.' };
+        } else if (body.password.length < PASSWORD_MIN_LENGTH) {
+            return { error: `Use at least ${PASSWORD_MIN_LENGTH} characters for the password.` };
+        } else if (Buffer.byteLength(body.password) > PASSWORD_MAX_BYTES) {
+            return { error: 'That password is too long.' };
+        } else {
+            changes.password = body.password;
+        }
+    }
+    return changes;
+}
+
+async function shareLocation(rec, owner) {
+    const drive = rec.drive || 'internal';
+    const location = {
+        drive,
+        driveName: drives.driveName(drive),
+        path: rec.items ? null : rec.path,
+        itemNames: rec.items ? rec.items.map((it) => it.entryName) : undefined,
+    };
+    if (!drives.canReadDrive(drive, owner)) return { ...location, available: false, unavailableReason: 'no_access' };
+    const targets = rec.items ? rec.items.map((it) => path.join(it.path, it.name)) : [path.join(rec.path, rec.name)];
+    for (const target of targets) {
+        const abs = drives.getSafePath(target, drive, owner);
+        if (abs && await fs.promises.access(abs).then(() => true, () => false)) return { ...location, available: true };
+    }
+    return { ...location, available: false, unavailableReason: 'missing' };
+}
+
 // Management, mounted behind requireLogin.
 function shareRoutes() {
     const router = express.Router();
@@ -114,7 +220,7 @@ function shareRoutes() {
             type: stats.isDirectory() ? 'folder' : 'file',
         });
         logger.info(`[Shares] Link ${rec.token} -> ${name} (${rec.access}) [IP: ${req.ip}]`);
-        res.json({ share: publicShare(rec) });
+        res.json({ share: ownerShare(rec) });
     });
 
     // One link for several items, which viewers see as a folder holding them. Returns the
@@ -131,25 +237,46 @@ function shareRoutes() {
             items: selection.map((s, i) => ({ name: s.name, path: s.path, entryName: entryNames[i] })),
         });
         logger.info(`[Shares] Link ${rec.token} -> ${selection.length} items (${rec.access}) [IP: ${req.ip}]`);
-        res.json({ share: publicShare(rec) });
+        res.json({ share: ownerShare(rec) });
     });
 
     router.get('/share', (req, res) => {
         const name = str(req.query.name);
         if (!name) return res.status(400).send('Item name not provided.');
         const rec = shareStore.findByTarget(req.user.id, str(req.query.drive, 'internal') || 'internal', str(req.query.path, '/') || '/', name);
-        res.json({ share: rec ? publicShare(rec) : null });
+        res.json({ share: rec ? ownerShare(rec) : null });
     });
 
-    // access: 'public' (anyone with the link) or 'restricted' (owner only).
-    router.put('/share/:token', (req, res) => {
+    router.get('/shares', async (req, res) => {
+        const recs = shareStore.listByOwner(req.user.id)
+            .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        const shares = await Promise.all(recs.map(async (rec) => ({ ...ownerShare(rec), ...await shareLocation(rec, req.user) })));
+        res.json({ shares });
+    });
+
+    // Changes only the fields sent: access, expiresAt (ISO or null), password (string, or null to remove).
+    router.put('/share/:token', async (req, res) => {
         if (!shareStore.isOwner(shareStore.get(req.params.token), req.user.id)) {
             return res.status(404).send('Share not found.');
         }
-        const rec = shareStore.setAccess(req.params.token, req.body && req.body.access);
+        const changes = parseShareChanges(req.body || {});
+        if (changes.error) return res.status(400).json({ error: 'invalid_setting', message: changes.error });
+        if (typeof changes.password === 'string') {
+            changes.passwordHash = await bcrypt.hash(changes.password, auth.BCRYPT_COST);
+        } else if (changes.password === null) {
+            changes.passwordHash = null;
+        }
+        const rec = shareStore.update(req.params.token, {
+            access: changes.access, expiresAt: changes.expiresAt, passwordHash: changes.passwordHash,
+        });
         if (!rec) return res.status(404).send('Share not found.');
-        logger.info(`[Shares] Link ${rec.token} access set to ${rec.access} [IP: ${req.ip}]`);
-        res.json({ share: publicShare(rec) });
+        const summary = [
+            changes.access !== undefined && `access ${rec.access}`,
+            changes.expiresAt !== undefined && `expiry ${rec.expiresAt || 'none'}`,
+            changes.passwordHash !== undefined && (rec.passwordHash ? 'password set' : 'password removed'),
+        ].filter(Boolean).join(', ');
+        if (summary) logger.info(`[Shares] Link ${rec.token}: ${summary} [IP: ${req.ip}]`);
+        res.json({ share: ownerShare(rec) });
     });
 
     router.delete('/share/:token', (req, res) => {
@@ -172,7 +299,28 @@ function publicShareRoutes() {
     router.get('/:token', (req, res) => {
         const r = resolveShare(req, res); if (!r) return;
         const name = r.entries ? `${r.entries.length} ${r.entries.length === 1 ? 'item' : 'items'}` : r.rec.name;
-        res.json({ name, type: r.rec.type, access: r.rec.access });
+        res.json({ name, type: r.rec.type, access: r.rec.access, expiresAt: r.rec.expiresAt || null });
+    });
+
+    router.post('/:token/unlock', unlockJson, async (req, res) => {
+        const rec = shareStore.get(str(req.params.token));
+        const refused = gateShare(req, rec);
+        if (refused && refused[1] !== 'password_required') return res.status(refused[0]).json({ error: refused[1] });
+        if (!refused) return res.json({ success: true });
+        if (auth.isThrottled(req, 'share-unlock')) {
+            logger.warn(`[Shares] Throttled unlock attempt for ${rec.token} [IP: ${req.ip}]`);
+            return res.status(429).json({ error: 'too_many_attempts' });
+        }
+        const password = req.body && req.body.password;
+        const matches = typeof password === 'string' && password !== '' && await bcrypt.compare(password, rec.passwordHash);
+        if (!matches) {
+            auth.noteAuthFailure(req, 'share-unlock');
+            logger.warn(`[Shares] Wrong password for ${rec.token} [IP: ${req.ip}]`);
+            await new Promise((r) => setTimeout(r, 300));
+            return res.status(401).json({ error: 'wrong_password' });
+        }
+        res.cookie(UNLOCK_COOKIE, unlockProof(rec), unlockCookieOptions(req, rec));
+        res.json({ success: true });
     });
 
     router.get('/:token/list', async (req, res) => {

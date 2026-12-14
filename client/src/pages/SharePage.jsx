@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { apiShareMeta, apiShareList, shareRawUrl, shareDownloadUrl } from '../api/fetch';
+import { apiShareMeta, apiShareList, apiUnlockShare, shareRawUrl, shareDownloadUrl } from '../api/fetch';
 import {
   formatBytes, formatDate, getFileExtension,
   imageExtensions, videoExtensions, audioExtensions, pdfExtensions,
@@ -197,9 +197,60 @@ function FolderView({ token, rootName }) {
   );
 }
 
+function availableUntil(meta) {
+  return meta.expiresAt ? ` · Available until ${formatDate(meta.expiresAt)}` : '';
+}
+
+function PasswordGate({ token, onUnlocked }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await apiUnlockShare(token, password);
+      if (result === 'ok') return onUnlocked();
+      setMessage(result === 'too_many_attempts'
+        ? 'Too many wrong passwords. Try again in a few minutes.'
+        : "That password isn't right.");
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="share-card share-message">
+      <h2>This link needs a password</h2>
+      <p className="share-status">Ask the person who sent you the link for its password.</p>
+      <form className="share-link-row share-unlock-form" onSubmit={handleSubmit}>
+        <input
+          className="share-link-input"
+          type="password"
+          autoComplete="off"
+          aria-label="Password"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoFocus
+        />
+        <button className="share-copy-btn" type="submit" disabled={busy || !password}>
+          {busy ? 'Checking…' : 'Open'}
+        </button>
+      </form>
+      {message && <p className="share-error" role="alert">{message}</p>}
+    </div>
+  );
+}
+
 export default function SharePage() {
   const { token } = useParams();
   const [state, setState] = useState({ loading: true, error: null, meta: null });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,8 +262,8 @@ export default function SharePage() {
           setState({ loading: false, error: null, meta: data });
         } else if (status === 403) {
           setState({ loading: false, error: 'login_required', meta: null });
-        } else if (data && data.error === 'gone') {
-          setState({ loading: false, error: 'gone', meta: null });
+        } else if (data && ['gone', 'expired', 'password_required'].includes(data.error)) {
+          setState({ loading: false, error: data.error, meta: null });
         } else {
           setState({ loading: false, error: 'not_found', meta: null });
         }
@@ -221,7 +272,7 @@ export default function SharePage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, attempt]);
 
   const { loading, error, meta } = state;
 
@@ -240,6 +291,13 @@ export default function SharePage() {
             <p className="share-status">Only the owner of this link can open it. If it's yours, sign in to view it.</p>
             <a className="modal-button modal-button-delete" href="/">Sign in</a>
           </div>
+        ) : error === 'password_required' ? (
+          <PasswordGate token={token} onUnlocked={() => setAttempt((n) => n + 1)} />
+        ) : error === 'expired' ? (
+          <div className="share-card share-message">
+            <h2>This link has expired</h2>
+            <p className="share-status">Ask the person who sent it for a new link.</p>
+          </div>
         ) : error === 'gone' ? (
           <div className="share-card share-message">
             <h2>This item is no longer available</h2>
@@ -256,7 +314,7 @@ export default function SharePage() {
             <div className="share-head">
               <div className="share-head-info">
                 <h2 className="share-head-name">{meta.name}</h2>
-                <span className="share-head-sub">{meta.type === 'selection' ? 'Shared items' : 'Shared folder'}</span>
+                <span className="share-head-sub">{meta.type === 'selection' ? 'Shared items' : 'Shared folder'}{availableUntil(meta)}</span>
               </div>
               <a className="modal-button modal-button-delete" href={shareDownloadUrl(token)}>Download all (.zip)</a>
             </div>
@@ -267,7 +325,7 @@ export default function SharePage() {
             <div className="share-head">
               <div className="share-head-info">
                 <h2 className="share-head-name">{meta.name}</h2>
-                <span className="share-head-sub">Shared file</span>
+                <span className="share-head-sub">Shared file{availableUntil(meta)}</span>
               </div>
               <a className="modal-button modal-button-delete" href={shareDownloadUrl(token)}>Download</a>
             </div>
