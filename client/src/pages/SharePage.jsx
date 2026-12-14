@@ -237,7 +237,7 @@ export default function SharePage() {
         ) : error === 'login_required' ? (
           <div className="share-card share-message">
             <h2>This link is private</h2>
-            <p className="share-status">The owner limited this link to signed-in users. Sign in to view it.</p>
+            <p className="share-status">Only the owner of this link can open it. If it's yours, sign in to view it.</p>
             <a className="modal-button modal-button-delete" href="/">Sign in</a>
           </div>
         ) : error === 'gone' ? (
