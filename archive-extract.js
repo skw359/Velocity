@@ -6,6 +6,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const yauzl = require('yauzl');
 const tar = require('tar');
 const { sanitizePathSegment, isPathInside } = require('./paths');
@@ -196,86 +198,36 @@ async function extractZip(archivePath, destDir, budget, stats) {
 
 const TAR_KINDS = { File: 'file', OldFile: 'file', ContiguousFile: 'file', Directory: 'dir' };
 
-// node-tar's Parser (gzip is detected from the bytes) rather than tar.x: tar.x would create
-// the archive's symlinks and hard links, and a link inside an account's folder is a way out.
-function extractTar(archivePath, destDir, budget, stats) {
-  return new Promise((resolve, reject) => {
-    const source = fs.createReadStream(archivePath);
-    // strict: a checksum failure, truncation or non-tar input is an error, not a warning.
-    const parser = new tar.Parser({ strict: true });
-    // Entries arrive one at a time; `pending` holds the work for the current one, and
-    // `active` the file it is writing, if any.
-    const pending = new Set();
-    let active = null;
-    let firstError = null;
-    let ended = false;
-    let settled = false;
-
-    // Reports back only once nothing is still writing into the destination.
-    const settle = () => {
-      if (settled || pending.size > 0 || !(ended || firstError)) return;
-      settled = true;
-      if (firstError) reject(firstError);
-      else resolve();
-    };
-    const fail = (err) => {
-      if (!firstError) {
-        firstError = err;
-        source.destroy();
-        // A corrupt gzip stream aborts the parser without ending the entry being read,
-        // so its file would otherwise wait for data forever.
-        if (active) active.destroy(err);
-      }
-      settle();
-    };
-
-    const onEntry = async (entry) => {
+// node-tar's entries() reader (gzip is detected from the bytes) rather than tar.extract:
+// extracting would create the archive's symlinks and hard links, and a link inside an
+// account's folder is a way out. strict: a checksum failure, truncation or non-tar input is
+// an error, not a warning. The decompression ratio is left to the budget, as for zip.
+async function extractTar(archivePath, destDir, budget, stats) {
+  const source = fs.createReadStream(archivePath);
+  try {
+    for await (const entry of tar.entries(source, { strict: true, file: archivePath, maxDecompressionRatio: Infinity })) {
       const kind = TAR_KINDS[entry.type];
-      if (!kind) { stats.skipped++; entry.resume(); return; }
-      let target;
-      try {
-        target = entryTarget(destDir, entry.path);
-        if (target) {
-          // tar headers carry exact sizes, so the budget can stop an oversized archive
-          // (a gzip bomb, say) before its entry is written.
-          budget.add(entry.size, kind === 'dir');
-          budget.check();
-        }
-      } catch (err) {
-        entry.resume();
-        throw err;
-      }
-      if (!target) { entry.resume(); return; }
+      if (!kind) { stats.skipped++; continue; }
+      const target = entryTarget(destDir, entry.path);
+      if (!target) continue;
+      // tar headers carry exact sizes, so the budget can stop an oversized archive (a gzip
+      // bomb, say) before its entry is written.
+      budget.add(entry.size, kind === 'dir');
+      budget.check();
       if (kind === 'dir') {
-        entry.resume();
         await fs.promises.mkdir(target, { recursive: true });
-        return;
+        continue;
       }
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      if (firstError) { entry.resume(); return; }
-      active = fs.createWriteStream(target);
-      try {
-        await writeStreamTo(entry, active);
-      } finally {
-        active = null;
-      }
+      await pipeline(Readable.fromWeb(entry.body), fs.createWriteStream(target));
       stats.files++;
-    };
-
-    parser.on('entry', (entry) => {
-      if (firstError) { entry.resume(); return; }
-      const work = onEntry(entry);
-      pending.add(work);
-      work.then(
-        () => { pending.delete(work); settle(); },
-        (err) => { pending.delete(work); fail(err); },
-      );
-    });
-    parser.on('error', (err) => fail(new ArchiveError(`This archive could not be read (${err.message}).`)));
-    parser.on('end', () => { ended = true; settle(); });
-    source.on('error', fail);
-    source.pipe(parser);
-  });
+    }
+  } catch (err) {
+    if (err instanceof ArchiveError || err instanceof ExtractLimitError || err.syscall) throw err;
+    throw new ArchiveError(`This archive could not be read (${err.message}).`);
+  } finally {
+    source.destroy();
+  }
 }
 
 // Extracts archivePath into destDir, which must already exist (and should be empty: the
