@@ -30,6 +30,7 @@ import PreviewModal from '../components/modals/PreviewModal';
 import ShareModal from '../components/modals/ShareModal';
 import ConflictModal from '../components/modals/ConflictModal';
 import SettingsPage from './SettingsPage';
+import TrashPage from './TrashPage';
 import '../styles/global.css';
 
 // Deepest folder holding every path, e.g. /A/B and /A/C -> /A.
@@ -40,28 +41,33 @@ function commonFolder(paths) {
   return `/${common.join('/')}`;
 }
 
+const PAGE_TITLES = { settings: 'Settings', trash: 'Trash' };
+
 function DashboardContent({ account }) {
   const isSettingsPage = !!useMatch('/app/settings');
+  const isTrashPage = !!useMatch('/app/trash');
+  const routePage = isSettingsPage ? 'settings' : isTrashPage ? 'trash' : 'files';
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
   const { loadStorageInfo } = useLoadStorage();
   usePolling();
 
-  // Both views stay mounted and a `hidden` flip can't animate, so shownPage lags the route by one fade-out.
-  const [shownPage, setShownPage] = useState(isSettingsPage ? 'settings' : 'files');
+  // Every view stays mounted and a `hidden` flip can't animate, so shownPage lags the route by one fade-out.
+  const [shownPage, setShownPage] = useState(routePage);
   const [pageFading, setPageFading] = useState(false);
   const settingsVisible = shownPage === 'settings';
+  const trashVisible = shownPage === 'trash';
+  const filesVisible = shownPage === 'files';
 
   useEffect(() => {
-    const target = isSettingsPage ? 'settings' : 'files';
-    if (target === shownPage) return;
+    if (routePage === shownPage) return;
     setPageFading(true);
     const swap = setTimeout(() => {
-      setShownPage(target);
+      setShownPage(routePage);
       // Give the un-hidden page a frame to lay out before it fades in.
       requestAnimationFrame(() => requestAnimationFrame(() => setPageFading(false)));
     }, 250); // matches .content's 0.25s opacity transition
     return () => clearTimeout(swap);
-  }, [isSettingsPage, shownPage]);
+  }, [routePage, shownPage]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -304,8 +310,8 @@ function DashboardContent({ account }) {
     const { finalEntries, toDelete } = applyConflictResolutions(entries, decisions, existingNames);
 
     if (finalEntries.length) {
-      // The uploader deletes replaced items itself (handling file<->folder type changes),
-      // only after the server confirms the upload fits.
+      // The uploader moves replaced items to the trash itself (handling file<->folder type
+      // changes), only after the server confirms the upload fits.
       uploadEntries(finalEntries, drive, path, { replace: toDelete });
     } else {
       refreshAfterUpload();
@@ -480,21 +486,24 @@ function DashboardContent({ account }) {
           searchInputRef={searchInputRef}
           onSearch={performSearch}
           onSwitchDrive={switchDrive}
-          settingsPage={settingsVisible}
+          otherPage={!filesVisible}
         />
         <Breadcrumb
           onNavigate={navigateToPath}
           isSearchMode={state.isSearchMode}
           searchResultCount={state.searchResultCount}
           searchQuery={searchQuery}
-          settingsPage={settingsVisible}
+          pageTitle={PAGE_TITLES[shownPage]}
         />
         <LongOpStatusBar />
-        {/* Retain both views so navigation preserves search and transfers. */}
+        {/* Retain every view so navigation preserves search and transfers. */}
         <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!settingsVisible}>
           <SettingsPage account={account} active={settingsVisible && !pageFading} />
         </div>
-        <div className={`content${pageFading ? ' fading' : ''}`} ref={contentRef} hidden={settingsVisible}>
+        <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!trashVisible}>
+          <TrashPage active={trashVisible && !pageFading} onChanged={handleOpComplete} />
+        </div>
+        <div className={`content${pageFading ? ' fading' : ''}`} ref={contentRef} hidden={!filesVisible}>
           <TransferBar onConfirm={handleTransferConfirm} onCancel={handleTransferCancel} />
           <UtilityBar
             onMassDelete={() => setDeleteModal({ show: true, name: '', path: '', drive: '', isMass: true })}
@@ -520,12 +529,12 @@ function DashboardContent({ account }) {
             onRefreshStorage={loadStorageInfo}
           />
         </div>
-        {!settingsVisible && <FloatingActions
+        {filesVisible && <FloatingActions
           onCreateFolder={() => setFolderModal(true)}
           onCreateFile={() => setFileModal(true)}
           onUpload={() => fileInputRef.current?.click()}
         />}
-        {!settingsVisible && <DropZone onDrop={processAndUploadEntries} />}
+        {filesVisible && <DropZone onDrop={processAndUploadEntries} />}
         <input
           type="file"
           className="file-input"

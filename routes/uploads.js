@@ -7,9 +7,13 @@
 // and the last chunk completes the file only once its size on disk is exactly the declared
 // size. Resume offsets come from what this upload recorded as received, never from the
 // size of whatever file happens to be at the path.
+//
+// Chunks go into a hidden partial file; only a complete file takes the real name, and
+// whatever had that name goes to the trash first.
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const express = require('express');
@@ -20,6 +24,7 @@ const operationStore = require('../operation-store');
 const spaceCheck = require('../space-check');
 const media = require('../media');
 const dirSize = require('../dir-size');
+const trash = require('../trash');
 const { sanitizeUploadedRelativePath, resolveInside, ensureDir } = require('../paths');
 const { str, formatBytes, assertWritable, assertReadable, sendInsufficientSpace } = require('./helpers');
 
@@ -129,6 +134,12 @@ async function fileSize(file) {
     }
 }
 
+// Hashed, so it stays short whatever the length of the real name.
+function partialPathFor(finalDestPath) {
+    const tag = crypto.createHash('sha256').update(path.basename(finalDestPath)).digest('hex').slice(0, 16);
+    return path.join(path.dirname(finalDestPath), `.velocity-upload-${tag}`);
+}
+
 // The upload record's item for this file, if the op exists and belongs to the caller.
 function trackedItem(req, opId, relativePath, fileName) {
     if (!opId) return null;
@@ -137,11 +148,52 @@ function trackedItem(req, opId, relativePath, fileName) {
     return operationStore.findUploadItem(opId, relativePath, fileName);
 }
 
-// Bytes of this upload known to be on disk: the op's record, never more than the file holds.
-async function resumeOffset(item, destPath) {
+// Bytes of this upload known to be on disk: the op's record, never more than the partial file holds.
+async function resumeOffset(item, partialPath) {
     if (!item) return 0;
-    const size = await fileSize(destPath);
+    if (item.status === 'completed') return item.bytesReceived || 0;
+    const size = await fileSize(partialPath);
     return Math.max(0, Math.min(size, item.bytesReceived || 0));
+}
+
+async function commitUpload(partial, finalDestPath, { user, driveId, dir }) {
+    let existing = true;
+    try { await fs.promises.lstat(finalDestPath); } catch { existing = false; }
+    if (existing) {
+        await trash.moveToTrash({
+            userId: user.id, drive: driveId, dir, name: path.basename(finalDestPath), fullPath: finalDestPath, reason: 'replaced',
+        });
+    }
+    await fs.promises.rename(partial, finalDestPath);
+}
+
+function driveRelativeDir(currentPath, sanitizedRelativePath) {
+    const sub = path.dirname(sanitizedRelativePath).split(path.sep).filter((p) => p && p !== '.');
+    return path.posix.join('/', ...String(currentPath || '/').split(/[\\/]/).filter(Boolean), ...sub);
+}
+
+// Best effort: a file still being written may refuse.
+async function discardUploadPartials(op) {
+    if (!op || op.type !== 'upload' || !Array.isArray(op.items)) return;
+    const base = drives.getSafePathForUser(op.destPath || '/', op.destDrive || 'internal', op.user);
+    if (!base) return;
+    for (const item of op.items) {
+        if (item.status === 'completed') continue;
+        const rel = item.relPath || item.name;
+        const finalDestPath = resolveInside(base, sanitizeUploadedRelativePath(rel, path.basename(String(rel).replace(/\\/g, '/'))));
+        if (!finalDestPath || finalDestPath === base) continue;
+        await fs.promises.rm(partialPathFor(finalDestPath), { force: true }).catch(() => {});
+    }
+    operationStore.markPartialsCleared(op.id);
+}
+
+const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
+
+async function cleanupAbandonedUploads() {
+    const ops = operationStore.abandonedUploads(new Date(Date.now() - ABANDONED_AFTER_MS).toISOString());
+    for (const op of ops) await discardUploadPartials(op);
+    if (ops.length) logger.info(`[Upload] Removed partial files of ${ops.length} abandoned upload(s).`);
+    return ops.length;
 }
 
 // Batch summaries for the log, per account and upload operation.
@@ -195,12 +247,13 @@ module.exports = function uploadRoutes() {
             logger.warn(`[Upload] Rejected unsafe upload path: ${relativePath} -> ${sanitizedRelativePath} [Drive: ${driveId}] [IP: ${req.ip}]`);
             return res.status(400).send('Invalid upload path.');
         }
+        const partialPath = partialPathFor(finalDestPath);
 
         // Re-check before the first byte: the batch was checked when queued, but the
         // disk can fill up from elsewhere meanwhile.
         if (chunkIndex === 0) {
             try {
-                await spaceCheck.guardUploadFile(finalDestPath, totalFileSize, driveId);
+                await spaceCheck.guardUploadFile(partialPath, totalFileSize, driveId);
             } catch (e) {
                 if (e instanceof spaceCheck.InsufficientSpaceError) {
                     req.resume(); // drain the refused chunk so the connection stays usable
@@ -219,8 +272,14 @@ module.exports = function uploadRoutes() {
         // chunk is answered, so a later long request on the connection isn't cut off.
         res.once('finish', () => { if (req.socket) req.socket.setTimeout(0); });
 
+        let alreadyDone = false;
         try {
             await withFileLock(finalDestPath, async () => {
+                // A re-sent last chunk of a finished file (its reply was lost).
+                if (item && item.status === 'completed' && await fileSize(partialPath) < 0) {
+                    alreadyDone = true;
+                    return;
+                }
                 if (chunkIndex === 0) {
                     await ensureDir(path.dirname(finalDestPath));
                     if (sanitizedRelativePath !== relativePath.replace(/\\/g, path.sep).replace(/\//g, path.sep)) {
@@ -228,17 +287,17 @@ module.exports = function uploadRoutes() {
                     }
                     noteFileStarted(sessionKey, totalFileSize, req.ip);
                     logger.info(`[Upload] Started: ${sanitizedRelativePath} (${formatBytes(totalFileSize)}) -> ${currentPath} [Drive: ${driveId}] [IP: ${req.ip}]`);
-                } else if (await fileSize(finalDestPath) < start) {
+                } else if (await fileSize(partialPath) < start) {
                     // An earlier chunk is missing: writing here would leave a hole.
                     throw new UploadError(409, 'Upload out of order; resume from the server offset.', {
                         error: 'upload_out_of_order',
-                        offset: await resumeOffset(item, finalDestPath),
+                        offset: await resumeOffset(item, partialPath),
                     });
                 }
 
                 // Chunk 0 truncates, so a restarted file never keeps a stale tail.
                 const limiter = byteLimit(length);
-                const out = fs.createWriteStream(finalDestPath, { flags: chunkIndex === 0 ? 'w' : 'r+', start });
+                const out = fs.createWriteStream(partialPath, { flags: chunkIndex === 0 ? 'w' : 'r+', start });
                 try {
                     // pipeline closes the file even when the client goes away mid-chunk.
                     await pipeline(req, limiter, out);
@@ -250,8 +309,8 @@ module.exports = function uploadRoutes() {
                 }
 
                 if (isLast) {
-                    // Anything past the declared size is a stale tail from an earlier, longer file.
-                    const fh = await fs.promises.open(finalDestPath, 'r+');
+                    // Anything past the declared size is a stale tail from an earlier, longer attempt.
+                    const fh = await fs.promises.open(partialPath, 'r+');
                     let size;
                     try {
                         if ((await fh.stat()).size > totalFileSize) await fh.truncate(totalFileSize);
@@ -262,9 +321,12 @@ module.exports = function uploadRoutes() {
                     if (size !== totalFileSize) {
                         throw new UploadError(409, `File is incomplete (${size} of ${totalFileSize} bytes).`, {
                             error: 'upload_incomplete',
-                            offset: await resumeOffset(item, finalDestPath),
+                            offset: await resumeOffset(item, partialPath),
                         });
                     }
+                    await commitUpload(partialPath, finalDestPath, {
+                        user: req.user, driveId, dir: driveRelativeDir(currentPath, sanitizedRelativePath),
+                    });
                 }
             });
         } catch (e) {
@@ -281,6 +343,10 @@ module.exports = function uploadRoutes() {
             logger.error(`[Upload] Write error for ${sanitizedRelativePath} at "${finalDestPath}" [Drive: ${driveId}] [IP: ${req.ip}]: ${e && e.stack ? e.stack : e}`);
             if (!res.headersSent) res.status(500).send(e && e.code === 'ENOSPC' ? 'The drive is full.' : 'Write failed.');
             return;
+        }
+        if (alreadyDone) {
+            req.resume();
+            return res.status(200).send('Chunk received.');
         }
 
         // Only the caller's own op, so another account's op id can't be advanced or completed.
@@ -320,10 +386,13 @@ module.exports = function uploadRoutes() {
         const finalDestPath = resolveInside(targetBasePath, sanitizeUploadedRelativePath(file, path.basename(file.replace(/\\/g, '/'))));
         if (!finalDestPath) return res.json({ offset: 0 });
         const item = operationStore.findUploadItem(opId, file, path.basename(file.replace(/\\/g, '/')));
-        res.json({ offset: await resumeOffset(item, finalDestPath) });
+        res.json({ offset: await resumeOffset(item, partialPathFor(finalDestPath)) });
     });
 
     return router;
 };
 
 module.exports.CHUNK_SIZE = CHUNK_SIZE;
+module.exports.partialPathFor = partialPathFor;
+module.exports.discardUploadPartials = discardUploadPartials;
+module.exports.cleanupAbandonedUploads = cleanupAbandonedUploads;

@@ -52,10 +52,6 @@ function roundUp(bytes, block) {
   return bytes > 0 ? Math.ceil(bytes / block) * block : 0;
 }
 
-function topLevel(relPath) {
-  return String(relPath || '').split(/[\\/]/)[0];
-}
-
 // Nearest existing directory at or above p: upload targets may not exist yet.
 async function existingDir(p) {
   let cur = path.resolve(p);
@@ -123,7 +119,7 @@ function targetDir(userId, type, destDrive, destPath, item) {
   return { dir: deps.getSafePath(destPath || '/', driveId, userId), driveId };
 }
 
-async function transferItemBytes(userId, type, dir, vol, item) {
+async function transferItemBytes(userId, type, vol, item) {
   if (!item.name) return 0;
   const src = deps.getSafePath(path.join(item.sourcePath || '/', item.name), item.sourceDrive || 'internal', userId);
   if (!src) return 0;
@@ -131,16 +127,7 @@ async function transferItemBytes(userId, type, dir, vol, item) {
   try { srcStat = await fs.promises.lstat(src); } catch { return 0; } // missing: the runner reports it
   // A move within one volume is a rename: nothing new is written.
   if (type === 'move' && srcStat.dev === vol.dev) return 0;
-  let bytes = await footprint(src, vol.block);
-  // 'replace' deletes the existing target right before this item is written.
-  // Only this item may count that space: items run concurrently, in no set order.
-  if (type !== 'duplicate' && item.conflict === 'replace') {
-    const target = path.join(dir, item.name);
-    if (path.resolve(target) !== path.resolve(src)) {
-      bytes = Math.max(0, bytes - await footprint(target, vol.block));
-    }
-  }
-  return bytes;
+  return footprint(src, vol.block);
 }
 
 // Walks source folders, so it can be slow: callers do this outside the lock.
@@ -159,35 +146,17 @@ async function measure({ userId, type, destDrive, destPath, items }) {
     return entry;
   };
 
+  // Replaced items go to the trash on the same volume, so they free nothing.
   const perItem = [];
-  const replaced = new Set(); // upload: top-level names the user chose to replace
-  let uploadDir = null;
-  let uploadVol = null;
   for (const item of items) {
     const { dir, driveId } = targetDir(userId, type, destDrive, destPath, item);
     const vol = dir ? await volumeFor(dir, driveId) : null;
     if (!vol) { perItem.push(0); continue; }
-    let bytes;
-    if (type === 'upload') {
-      bytes = roundUp(Number(item.size) || 0, vol.block);
-      if (item.conflict === 'replace') replaced.add(topLevel(item.relPath || item.name));
-      uploadDir = dir;
-      uploadVol = vol;
-    } else {
-      bytes = await transferItemBytes(userId, type, dir, vol, item);
-    }
+    const bytes = type === 'upload'
+      ? roundUp(Number(item.size) || 0, vol.block)
+      : await transferItemBytes(userId, type, vol, item);
     vol.bytes += bytes;
     perItem.push(bytes);
-  }
-
-  // Replaced upload targets are deleted before the first byte goes up, so their
-  // space is this upload's to use.
-  if (uploadVol) {
-    for (const name of replaced) {
-      const p = deps.getSafePath(path.join(destPath || '/', name), destDrive || 'internal', userId);
-      if (p && path.dirname(p) === uploadDir) uploadVol.bytes -= await footprint(p, uploadVol.block);
-    }
-    uploadVol.bytes = Math.max(0, uploadVol.bytes);
   }
 
   return { volumes: [...volumes.values()], perItem };
@@ -292,7 +261,7 @@ async function guardStart(op) {
 }
 
 // The batch already reserved this file's share, so compare with free space alone
-// (catches a disk filled from elsewhere). An existing file is truncated first, so its blocks count as free.
+// (catches a disk filled from elsewhere). destFile is truncated first, so its blocks count as free.
 async function guardUploadFile(destFile, size, driveId) {
   if (!(size > 0)) return;
   let vol;

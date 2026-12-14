@@ -250,6 +250,34 @@ export async function apiHeartbeatOperation(id) {
   return fetchWithAuthCheck(`/api/operations/${encodeURIComponent(id)}/heartbeat`, { method: 'POST' });
 }
 
+export async function apiListTrash() {
+  const res = await fetchWithAuthCheck('/api/trash');
+  if (!res.ok) throw new Error('Could not load the trash.');
+  return res.json();
+}
+
+async function trashResult(res, fallback) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || fallback);
+  return data;
+}
+
+// The restored name differs from the original when that was taken.
+export async function apiRestoreTrashItem(id) {
+  const res = await fetchWithAuthCheck(`/api/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+  return trashResult(res, 'Could not restore the item.');
+}
+
+export async function apiDeleteTrashItem(id) {
+  const res = await fetchWithAuthCheck(`/api/trash/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return trashResult(res, 'Could not delete the item.');
+}
+
+export async function apiEmptyTrash() {
+  const res = await fetchWithAuthCheck('/api/trash', { method: 'DELETE' });
+  return trashResult(res, 'Could not empty the trash.');
+}
+
 // Bytes already written for an upload file, for resuming.
 export async function apiGetUploadOffset(opId, file) {
   const res = await fetchWithAuthCheck(`/api/upload-offset?opId=${encodeURIComponent(opId)}&file=${encodeURIComponent(file)}`);

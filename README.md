@@ -18,6 +18,7 @@ It runs on Windows and Linux.
 - Chunked uploads that can resume after an interruption, verified byte for byte.
 - Download files or whole folders as a zip.
 - Create, rename, copy, move, and delete files and folders.
+- A trash: deleted files, and files that a copy, move or upload replaced, can be restored for 30 days.
 - Compress and extract archives.
 - Preview images, video, audio, PDFs, and code in the browser.
 - Edit text and code files in the browser.
@@ -105,6 +106,7 @@ All settings are optional environment variables.
 | `VELOCITY_SECURE_COOKIES` | `auto` | `auto` marks the login cookie Secure whenever the request arrived over HTTPS. `true` forces it, `false` never sets it. |
 | `VELOCITY_SESSION_SECRET` | generated | Key used to sign login sessions. If unset, one is created and saved in `.session-secret`. |
 | `VELOCITY_EXTERNAL_DRIVES` | none | Extra folders to treat as external drives, separated by commas. Linux only. |
+| `VELOCITY_TRASH_DAYS` | `30` | Days an item stays in the trash before it is deleted for good. `0` keeps items until the account empties its trash. |
 | `OPERATIONS_DB` | `<data dir>/operations.db` | Where to store the SQLite database. |
 | `VELOCITY_LOG_DIR` | `<data dir>/logs` | Where log files are written. |
 | `VELOCITY_LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug`; `silent` turns logging off. |
@@ -119,7 +121,8 @@ Everything is stored next to `server.js` unless `VELOCITY_DATA_DIR` says otherwi
 | Path | Contents |
 | --- | --- |
 | `content/` | Uploaded files, in one folder per user. Each user's `cache/` folder holds their thumbnails and previews. |
-| `operations.db` | Accounts, login sessions, and long-running operations. |
+| `content/.trash/` | Each user's trash for internal storage. On an external drive, the trash is a hidden `.velocity-trash` folder at the drive's root. |
+| `operations.db` | Accounts, login sessions, long-running operations, and what is in the trash. |
 | `shares.json` | Share links. |
 | `.session-secret` | Session signing key. |
 | `logs/` | Server logs. Each file rolls over at 20 MB and five are kept (see Configuration). |
@@ -159,7 +162,7 @@ npm --prefix client run lint
 | --- | --- |
 | `server.js` | Entry point: starts the server, handles signals and fatal errors. |
 | `app.js` | Assembles the Express app, the routes, and the search WebSocket. |
-| `routes/` | HTTP routes: sign-in, files, uploads, operations, shares, accounts. |
+| `routes/` | HTTP routes: sign-in, files, uploads, operations, trash, shares, accounts. |
 | `config.js` | Settings from environment variables, and where data lives. |
 | `auth.js`, `session-store.js`, `security.js` | Sessions and login guards, the session database, security headers and cross-site checks. |
 | `paths.js`, `drives.js` | Path safety rules, storage roots and drive access. |
@@ -167,6 +170,7 @@ npm --prefix client run lint
 | `archive-extract.js` | Safe zip and tar.gz extraction. |
 | `media.js` | Video and raw photo previews (ffmpeg, ImageMagick, ExifTool). |
 | `search.js` | Search over the WebSocket. |
+| `trash.js` | The trash: moving items aside, restoring, emptying, and expiry. |
 | `db.js`, `user-store.js`, `share-store.js`, `operation-store.js` | Data storage. |
 | `operation-runner.js` | Runs long operations like copy and move, and resumes them after a crash. |
 | `dir-size.js`, `size-worker.js`, `space-check.js` | Folder sizes and free space checks. |

@@ -12,6 +12,14 @@ const runner = require('../operation-runner');
 const spaceCheck = require('../space-check');
 const { isValidItemName } = require('../paths');
 const { str, sendInsufficientSpace } = require('./helpers');
+const { discardUploadPartials } = require('./uploads');
+
+function discardIfUpload(id) {
+  const op = operationStore.get(id);
+  if (op && op.type === 'upload') {
+    discardUploadPartials(op).catch((e) => logger.warn(`[Operations] Could not clean up upload ${id}: ${e.message}`));
+  }
+}
 
 const VALID_OP_TYPES = ['copy', 'move', 'duplicate', 'upload', 'extract', 'compress', 'delete', 'rename', 'create-folder', 'create-file'];
 const FINAL_STATUSES = new Set(['completed', 'failed', 'canceled', 'interrupted']);
@@ -193,6 +201,7 @@ module.exports = function operationRoutes() {
   router.delete('/operations/:id', (req, res) => {
     if (!ownedOp(req)) return res.status(404).send('Operation not found.');
     operationStore.finalize(req.params.id, 'canceled');
+    discardIfUpload(req.params.id);
     res.json({ ok: true });
   });
 

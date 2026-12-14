@@ -8,10 +8,10 @@ import StorageWidget from './StorageWidget';
 import NetworkWidget from './NetworkWidget';
 import BandwidthWidget from './BandwidthWidget';
 
-export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, settingsPage = false }) {
+export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherPage = false }) {
   return (
     <div className="nav-bar">
-      {settingsPage && (
+      {otherPage && (
         <Link to="/app" className="sort-button back-to-files" aria-label="Back to files">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m12 19-7-7 7-7M5 12h14" />
@@ -20,7 +20,7 @@ export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, settin
         </Link>
       )}
       {/* Retain the uncontrolled search input and file controls between pages. */}
-      <div className="nav-left-content" hidden={settingsPage}>
+      <div className="nav-left-content" hidden={otherPage}>
         <DriveSelector onSwitchDrive={onSwitchDrive} />
         <SearchBar searchInputRef={searchInputRef} onSearch={onSearch} />
         <SortMenu />

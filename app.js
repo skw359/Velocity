@@ -20,6 +20,7 @@ const networkStats = require('./network-stats');
 const bandwidth = require('./bandwidth');
 const media = require('./media');
 const dirSize = require('./dir-size');
+const trash = require('./trash');
 const { attachSearch, ticketRoute: searchTicketRoute } = require('./search');
 const { fontAwesome } = require('./fa-cache');
 const { formatBytes } = require('./routes/helpers');
@@ -27,7 +28,9 @@ const authRoutes = require('./routes/auth');
 const contentRoutes = require('./routes/content');
 const fileRoutes = require('./routes/files');
 const uploadRoutes = require('./routes/uploads');
+const { cleanupAbandonedUploads } = uploadRoutes;
 const operationRoutes = require('./routes/operations');
+const trashRoutes = require('./routes/trash');
 const accountRoutes = require('./routes/account');
 const systemRoutes = require('./routes/system');
 const { shareRoutes, publicShareRoutes } = require('./routes/shares');
@@ -77,6 +80,7 @@ function wireModules() {
         findFreeTransferName: paths.findFreeTransferName,
         uniqueEntryNames: paths.uniqueEntryNames,
         changed: dirSize.invalidate,
+        trash: { moveToTrash: trash.moveToTrash, has: trash.has },
     });
     spaceCheck.init({ getSafePath: drives.getSafePathForUser, driveName: drives.driveName, formatBytes });
 }
@@ -115,6 +119,7 @@ function createApp() {
     api.use(fileRoutes());
     api.use(uploadRoutes());
     api.use(operationRoutes());
+    api.use(trashRoutes());
     api.use(shareRoutes());
     api.use(accountRoutes({ sessionStore }));
     api.post('/search-ticket', searchTicketRoute);
@@ -162,20 +167,32 @@ function createApp() {
 }
 
 let reaper = null;
+let partialSweeper = null;
 
 function startBackgroundWork() {
     wireModules();
     // Resume jobs that were mid-flight when the process last died.
     operationStore.requeueUnfinished();
     runner.start();
+    trash.start();
     // Mark uploads abandoned by a vanished client as interrupted.
     if (!reaper) reaper = setInterval(() => operationStore.reapStaleUploads(60000), 20000);
+    // Their partial files go once they've been idle a day.
+    if (!partialSweeper) {
+        partialSweeper = setInterval(() => {
+            cleanupAbandonedUploads().catch((e) => logger.warn(`[Operations] Upload cleanup failed: ${e.message}`));
+        }, 60 * 60 * 1000);
+        partialSweeper.unref();
+    }
 }
 
 // Resolves once the runner's loop has exited (an item in progress finishes first).
 function stopBackgroundWork() {
     if (reaper) clearInterval(reaper);
     reaper = null;
+    if (partialSweeper) clearInterval(partialSweeper);
+    partialSweeper = null;
+    trash.stop();
     return runner.stop();
 }
 
