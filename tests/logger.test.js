@@ -8,7 +8,7 @@ const { isolate, cleanup } = require('./support/harness');
 const dataDir = isolate({ VELOCITY_LOG_LEVEL: 'info', VELOCITY_LOG_MAX_SIZE_MB: '1', VELOCITY_LOG_MAX_FILES: '2' });
 after(() => cleanup(dataDir));
 
-const logger = require('../logger');
+const logger = require('../server/logger');
 for (const t of logger.transports) if (t.name === 'console') t.silent = true;
 const logDir = path.join(dataDir, 'logs');
 

@@ -8,7 +8,7 @@ const {
 } = require('./support/harness');
 
 const dataDir = isolate();
-const drives = require('../drives');
+const drives = require('../server/files/drives');
 const extDrive = path.join(dataDir, 'external-disk');
 const beyond = path.join(dataDir, 'beyond-the-drive');
 

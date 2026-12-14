@@ -5,7 +5,7 @@ const path = require('path');
 const { isolate, cleanup, userRoot } = require('./support/harness');
 
 const dataDir = isolate();
-const drives = require('../drives');
+const drives = require('../server/files/drives');
 
 after(() => cleanup(dataDir));
 

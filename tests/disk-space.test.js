@@ -7,7 +7,7 @@ const { isolate, cleanup } = require('./support/harness');
 
 const dataDir = isolate();
 after(() => cleanup(dataDir));
-const disk = require('../disk-space');
+const disk = require('../server/files/disk-space');
 
 test('reports plausible totals for a folder and for a file on the same volume', async () => {
   const forDir = await disk.check(dataDir);

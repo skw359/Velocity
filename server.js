@@ -1,9 +1,9 @@
 // Entry point (`npm start`, the systemd unit): starts Velocity and owns process-level
-// concerns, signals and fatal errors. The server itself is assembled in app.js.
+// concerns, signals and fatal errors. The server itself is assembled in server/app.js.
 
-const logger = require('./logger');
-const app = require('./app');
-const { installProcessGuards } = require('./process-guard');
+const logger = require('./server/logger');
+const app = require('./server/app');
+const { installProcessGuards } = require('./server/process-guard');
 
 let instance = null;
 let shuttingDown = false;

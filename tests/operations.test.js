@@ -6,10 +6,10 @@ const { isolate, cleanup, startServer, Client, signup, userRoot } = require('./s
 const { buildZip } = require('./support/archives');
 
 const dataDir = isolate();
-const store = require('../operation-store');
-const spaceCheck = require('../space-check');
-const drives = require('../drives');
-const app = require('../app');
+const store = require('../server/stores/operation-store');
+const spaceCheck = require('../server/files/space-check');
+const drives = require('../server/files/drives');
+const app = require('../server/app');
 
 let server;
 let client;
@@ -149,7 +149,7 @@ describe('crash recovery', () => {
     fs.mkdirSync(partial);
     fs.writeFileSync(path.join(partial, 'leftover-from-crash.txt'), 'junk');
     store.requeueUnfinished();
-    require('../operation-runner').wake();
+    require('../server/files/operation-runner').wake();
     const done = await waitFor(op.id);
     assert.strictEqual(done.status, 'completed', done.error);
     assert.deepStrictEqual(fs.readdirSync(path.join(root, 'bundle')).sort(), ['inside', 'two.txt']);
@@ -173,7 +173,7 @@ describe('crash recovery', () => {
 
   test('uploads whose client stopped sending are marked interrupted', () => {
     const op = store.create({ user: user.id, type: 'upload', destDrive: 'internal', destPath: '/' }, [{ name: 'x', relPath: 'x', size: 1 }]);
-    require('../db').db.prepare('UPDATE operations SET updatedAt = ? WHERE id = ?').run(new Date(Date.now() - 120000).toISOString(), op.id);
+    require('../server/stores/db').db.prepare('UPDATE operations SET updatedAt = ? WHERE id = ?').run(new Date(Date.now() - 120000).toISOString(), op.id);
     assert.ok(store.reapStaleUploads(60000) >= 1);
     assert.strictEqual(store.getMeta(op.id).status, 'interrupted');
   });
@@ -222,13 +222,13 @@ describe('space reservations', () => {
     useFreeSpace(1e12);
     const { id } = (await client.post('/api/operations', { json: { type: 'copy', destDrive: 'internal', destPath: '/', items: [{ name: 'bigsrc', sourcePath: '/', sourceDrive: 'internal' }] } })).json();
     useFreeSpace(1024); // the disk filled up while it waited in the queue
-    require('../operation-runner').init({ getSafePath: drives.getSafePathForUser, isPathInside: require('../paths').isPathInside, findFreeTransferName: require('../paths').findFreeTransferName, uniqueEntryNames: require('../paths').uniqueEntryNames });
-    require('../operation-runner').start();
+    require('../server/files/operation-runner').init({ getSafePath: drives.getSafePathForUser, isPathInside: require('../server/files/paths').isPathInside, findFreeTransferName: require('../server/files/paths').findFreeTransferName, uniqueEntryNames: require('../server/files/paths').uniqueEntryNames });
+    require('../server/files/operation-runner').start();
     const done = await waitFor(id);
     assert.strictEqual(done.status, 'failed');
     assert.match(done.error, /^Insufficient storage space\./);
     assert.ok(!fs.existsSync(path.join(root, 'bigsrc-1')));
-    await require('../operation-runner').stop();
+    await require('../server/files/operation-runner').stop();
   });
 
   test('an extraction is budgeted against free space less reservations', async () => {

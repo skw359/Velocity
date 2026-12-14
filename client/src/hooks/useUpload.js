@@ -7,7 +7,7 @@ import {
 } from '../api/fetch';
 import { clientId, STORAGE_TITLE } from './useOperations';
 
-const CHUNK_SIZE = 10 * 1024 * 1024; // MUST match CHUNK_SIZE in routes/uploads.js
+const CHUNK_SIZE = 10 * 1024 * 1024; // MUST match CHUNK_SIZE in server/routes/uploads.js
 const MAX_CONCURRENT_UPLOADS = 3;
 // How often one file may be sent back to an earlier chunk before it is given up on.
 const MAX_REWINDS = 5;

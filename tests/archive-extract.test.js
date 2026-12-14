@@ -9,7 +9,7 @@ const {
 const { buildZip, buildTar } = require('./support/archives');
 
 const dataDir = isolate();
-const { extractArchive, ArchiveError, ExtractLimitError } = require('../archive-extract');
+const { extractArchive, ArchiveError, ExtractLimitError } = require('../server/files/archive-extract');
 
 const work = path.join(dataDir, 'work');
 fs.mkdirSync(work, { recursive: true });
@@ -204,11 +204,11 @@ describe('extraction through the API (cross-account containment)', () => {
     owner = new Client(server.base);
     ownerUser = await signup(owner, 'alice');
     mallory = await addUser(owner, server.base, 'mallory');
-    require('../app').startBackgroundWork();
+    require('../server/app').startBackgroundWork();
   });
 
   after(async () => {
-    await require('../app').stopBackgroundWork();
+    await require('../server/app').stopBackgroundWork();
     await server.close();
   });
 
