@@ -200,6 +200,7 @@ async function start() {
     await networkStats.init();
     media.resolveExternalTools();
     await drives.detectExternalDrives();
+    await drives.migrateLegacyCaches();
     operationStore.recountActive();
 
     const instance = createApp();

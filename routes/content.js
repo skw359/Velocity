@@ -1,5 +1,6 @@
 // Direct file URLs used by previews and media players: /content/* is the signed-in
-// account's own storage, /drive/:driveId/* an external drive it may read.
+// account's own storage, /preview-cache/* its generated previews, /drive/:driveId/* an
+// external drive it may read.
 
 const fs = require('fs');
 const express = require('express');
@@ -42,6 +43,12 @@ module.exports = function contentRoutes() {
     router.use('/content', auth.requireLogin, countDownloadBytes, (req, res) => {
         const root = drives.getDriveRoot('internal', req.user);
         if (!root) return res.status(404).send('No storage for this account.');
+        serveFromRoot(root, req, res);
+    });
+
+    router.use('/preview-cache', auth.requireLogin, countDownloadBytes, (req, res) => {
+        const root = drives.userCacheDir(req.user);
+        if (!root) return res.sendStatus(404);
         serveFromRoot(root, req, res);
     });
 

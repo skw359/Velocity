@@ -11,6 +11,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:3000',
       '/content': 'http://localhost:3000',
+      '/preview-cache': 'http://localhost:3000',
       '/drive': 'http://localhost:3000',
       '/login': 'http://localhost:3000',
       '/logout': 'http://localhost:3000',

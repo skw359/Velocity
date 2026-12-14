@@ -166,7 +166,7 @@ export default function ShareModal({ show, name, type, path, drive, items, onClo
                 <span className="share-access-desc">
                   {isPublic
                     ? `Anyone with this link can open and view ${these} ${noun}, no account needed.`
-                    : `Only signed-in users can open this link. Turn on to let anyone view ${these} ${noun}.`}
+                    : `Only you can open this link while signed in. Turn on to let anyone view ${these} ${noun}.`}
                 </span>
               </div>
               <label className="toggle-switch">

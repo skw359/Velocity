@@ -25,6 +25,8 @@ before(async () => {
   fs.writeFileSync(path.join(root, 'docs', 'huge.log'), Buffer.concat([Buffer.alloc(LIMITS.contentBytes + 10, 'y'), Buffer.from('mango')]));
   fs.mkdirSync(path.join(root, '.git'));
   fs.writeFileSync(path.join(root, '.git', 'pineapple-config'), '');
+  fs.mkdirSync(path.join(root, 'cache'));
+  fs.writeFileSync(path.join(root, 'cache', 'guava-recipe.txt'), '');
   fs.mkdirSync(path.join(root, 'many'));
   for (let i = 0; i < LIMITS.results + 50; i++) fs.writeFileSync(path.join(root, 'many', `banana-${i}.dat`), '');
 });
@@ -77,6 +79,14 @@ test('finds names and file contents, but not hidden entries', async () => {
   assert.deepStrictEqual(byContent.results.map((r) => `${r.path}/${r.name}`), ['/docs/deep/deeper/notes.md']);
   const split = await search(ws, 'kiwifruit');
   assert.deepStrictEqual(split.results.map((r) => r.name), ['boundary.txt']);
+  ws.close();
+});
+
+test("a folder of the user's named cache is listed and searched like any other", async () => {
+  const listing = (await client.get('/api/list?path=/&drive=internal')).json();
+  assert.ok(listing.some((e) => e.name === 'cache'), JSON.stringify(listing));
+  const ws = await connect();
+  assert.deepStrictEqual((await search(ws, 'guava')).results.map((r) => `${r.path}/${r.name}`), ['/cache/guava-recipe.txt']);
   ws.close();
 });
 

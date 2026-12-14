@@ -187,15 +187,17 @@ describe('upload to preview, end to end', () => {
     assert.strictEqual(up.status, 200, up.text);
     await media.idle();
     assert.deepStrictEqual(canaries(), []);
-    assert.ok(fs.existsSync(path.join(userRoot(dataDir, user.id), 'cache', 'clip #1 $(touch CANARY9).mp4')));
+    assert.ok(fs.existsSync(path.join(dataDir, 'content', '.cache', user.id, 'clip #1 $(touch CANARY9).mp4')));
+    assert.ok(!fs.existsSync(path.join(userRoot(dataDir, user.id), 'cache')), "the cache takes no name in the user's files");
 
     const lookup = await client.get(`/api/preview/video?path=${encodeURIComponent('/' + name)}&drive=internal`);
     assert.strictEqual(lookup.status, 200, lookup.text);
     const { previewUrl } = lookup.json();
-    assert.strictEqual(previewUrl, `/content/cache/${encodeURIComponent('clip #1 $(touch CANARY9).mp4')}`);
+    assert.strictEqual(previewUrl, `/preview-cache/${encodeURIComponent('clip #1 $(touch CANARY9).mp4')}`);
     const video = await client.get(previewUrl);
     assert.strictEqual(video.status, 200);
     assert.strictEqual(video.text, 'fake mp4 data');
+    assert.notStrictEqual((await new Client(server.base).get(previewUrl)).status, 200, 'previews need a session');
   });
 });
 

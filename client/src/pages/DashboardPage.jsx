@@ -47,7 +47,7 @@ function DashboardContent({ account }) {
   const isSettingsPage = !!useMatch('/app/settings');
   const isTrashPage = !!useMatch('/app/trash');
   const routePage = isSettingsPage ? 'settings' : isTrashPage ? 'trash' : 'files';
-  const { state, dispatch, longOpStart, longOpStop } = useAppContext();
+  const { state, dispatch, longOpStart, longOpStop, showOpError } = useAppContext();
   const { loadStorageInfo } = useLoadStorage();
   usePolling();
 
@@ -292,8 +292,10 @@ function DashboardContent({ account }) {
       conflicts = result.conflicts || [];
       existingNames = result.existingNames || [];
     } catch (err) {
-      // A failed check shouldn't block the upload.
+      // Uploading anyway would replace same-named items without asking.
       console.error('Conflict check failed:', err);
+      showOpError('Upload not started', 'Could not check this folder for files with the same names. Try again.');
+      return;
     }
 
     if (conflicts.length === 0) {
@@ -301,7 +303,7 @@ function DashboardContent({ account }) {
       return;
     }
     setConflictModal({ show: true, conflicts, entries: fileEntries, existingNames, drive, path });
-  }, [state.currentDrive, state.currentPath, uploadEntries]);
+  }, [state.currentDrive, state.currentPath, uploadEntries, showOpError]);
 
   const handleConflictResolve = useCallback((decisions) => {
     const { entries, existingNames, drive, path } = conflictModal;
@@ -382,6 +384,8 @@ function DashboardContent({ account }) {
       conflicts = result.conflicts || [];
     } catch (err) {
       console.error('Transfer conflict check failed:', err);
+      showOpError(`${op.mode === 'copy' ? 'Copy' : 'Move'} not started`, 'Could not check this folder for items with the same names. Try again.');
+      return;
     }
 
     // A same-folder copy clashes with itself; treat it as a deliberate duplicate (rename).
@@ -400,7 +404,7 @@ function DashboardContent({ account }) {
       return;
     }
     setTransferConflict({ show: true, conflicts: promptable, mode: op.mode, items, destPath, destDrive, autoDecisions });
-  }, [state.transferOp, state.currentPath, state.currentDrive, dispatch, runTransfer]);
+  }, [state.transferOp, state.currentPath, state.currentDrive, dispatch, runTransfer, showOpError]);
 
   const handleTransferConflictResolve = useCallback((decisions) => {
     const { mode, items, destPath, destDrive, autoDecisions } = transferConflict;

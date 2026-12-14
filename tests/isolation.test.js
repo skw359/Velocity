@@ -137,7 +137,7 @@ describe('share links', () => {
     fs.writeFileSync(path.join(root, 'shared', 'sub', 'ok.txt'), 'shared text');
     fs.writeFileSync(path.join(root, 'shared', '.env'), 'SECRET=1');
     fs.mkdirSync(path.join(root, 'shared', 'cache'));
-    fs.writeFileSync(path.join(root, 'shared', 'cache', 'thumb.jpg'), 'x');
+    fs.writeFileSync(path.join(root, 'shared', 'cache', 'photo.jpg'), 'a user folder named cache');
     token = (await alice.post('/api/share', { form: { name: 'shared', path: '/', drive: 'internal' } })).json().share.token;
   });
 
@@ -151,13 +151,14 @@ describe('share links', () => {
     await alice.put(`/api/share/${token}`, { json: { access: 'public' } });
     const anon = new Client(server.base);
     assert.strictEqual((await anon.get(`/api/public/share/${token}/raw?subpath=sub/ok.txt`)).text, 'shared text');
-    for (const sub of ['..', '../diary.txt', 'sub/../../diary.txt', '.env', 'cache/thumb.jpg', 'sub/..\\..\\diary.txt']) {
+    assert.strictEqual((await anon.get(`/api/public/share/${token}/raw?subpath=cache/photo.jpg`)).text, 'a user folder named cache');
+    for (const sub of ['..', '../diary.txt', 'sub/../../diary.txt', '.env', 'sub/..\\..\\diary.txt']) {
       const res = await anon.get(`/api/public/share/${token}/raw?subpath=${encodeURIComponent(sub)}`);
       assert.ok([400, 404].includes(res.status), `${sub}: ${res.status}`);
       assert.doesNotMatch(res.text, /alice private|SECRET/);
     }
-    const listing = (await anon.get(`/api/public/share/${token}/list`)).json().map((e) => e.name);
-    assert.deepStrictEqual(listing, ['sub']);
+    const listing = (await anon.get(`/api/public/share/${token}/list`)).json().map((e) => e.name).sort();
+    assert.deepStrictEqual(listing, ['cache', 'sub']);
   });
 
   test('a link stops working when its owner loses access', async () => {
