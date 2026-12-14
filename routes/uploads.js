@@ -13,7 +13,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const express = require('express');
@@ -24,8 +23,8 @@ const operationStore = require('../operation-store');
 const spaceCheck = require('../space-check');
 const media = require('../media');
 const dirSize = require('../dir-size');
-const trash = require('../trash');
-const { sanitizeUploadedRelativePath, resolveInside, ensureDir, findFreeTransferName } = require('../paths');
+const { sanitizeUploadedRelativePath, resolveInside, ensureDir } = require('../paths');
+const { withFileLock, partialPathFor, commitUpload } = require('../file-writes');
 const { str, formatBytes, assertWritable, assertReadable, sendInsufficientSpace } = require('./helpers');
 
 const CHUNK_SIZE = 10 * 1024 * 1024; // MUST match CHUNK_SIZE in client/src/hooks/useUpload.js
@@ -108,36 +107,12 @@ function byteLimit(limit) {
     return t;
 }
 
-// One chunk at a time per destination file, so the hole and size checks can't race a
-// concurrent chunk for the same file (the client already sends them in order).
-const fileLocks = new Map();
-async function withFileLock(key, fn) {
-    const prev = fileLocks.get(key) || Promise.resolve();
-    let release;
-    const mine = new Promise((r) => { release = r; });
-    const chained = prev.then(() => mine);
-    fileLocks.set(key, chained);
-    await prev;
-    try {
-        return await fn();
-    } finally {
-        release();
-        if (fileLocks.get(key) === chained) fileLocks.delete(key);
-    }
-}
-
 async function fileSize(file) {
     try {
         return (await fs.promises.stat(file)).size;
     } catch {
         return -1;
     }
-}
-
-// Hashed, so it stays short whatever the length of the real name.
-function partialPathFor(finalDestPath) {
-    const tag = crypto.createHash('sha256').update(path.basename(finalDestPath)).digest('hex').slice(0, 16);
-    return path.join(path.dirname(finalDestPath), `.velocity-upload-${tag}`);
 }
 
 // The upload record's item for this file, if the op exists and belongs to the caller.
@@ -154,24 +129,6 @@ async function resumeOffset(item, partialPath) {
     if (item.status === 'completed') return item.bytesReceived || 0;
     const size = await fileSize(partialPath);
     return Math.max(0, Math.min(size, item.bytesReceived || 0));
-}
-
-// Without `replace`, anything at the name appeared after the client's check, so it is kept.
-async function commitUpload(partial, finalDestPath, { user, driveId, dir, replace }) {
-    let dest = finalDestPath;
-    let existing = true;
-    try { await fs.promises.lstat(dest); } catch { existing = false; }
-    if (existing && replace) {
-        await trash.moveToTrash({
-            userId: user.id, drive: driveId, dir, name: path.basename(dest), fullPath: dest, reason: 'replaced',
-        });
-    } else if (existing) {
-        const destDir = path.dirname(dest);
-        dest = path.join(destDir, findFreeTransferName(destDir, path.basename(dest), false));
-        logger.info(`[Upload] '${path.basename(finalDestPath)}' already exists and wasn't chosen to be replaced; saved as '${path.basename(dest)}'.`);
-    }
-    await fs.promises.rename(partial, dest);
-    return dest;
 }
 
 function driveRelativeDir(currentPath, sanitizedRelativePath) {

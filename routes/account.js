@@ -10,6 +10,7 @@ const shareStore = require('../share-store');
 const drives = require('../drives');
 const trash = require('../trash');
 const auth = require('../auth');
+const appPasswords = require('../webdav/auth');
 
 const DRIVE_MODES = ['none', 'ro', 'rw'];
 
@@ -23,7 +24,7 @@ module.exports = function accountRoutes({ sessionStore }) {
   const router = express.Router();
 
   // Requires the current password, so a borrowed session can't lock the real owner out.
-  // Every other session of the account is signed out; this one stays.
+  // Every other session and every app password of the account stops working; this session stays.
   router.post('/account/password', async (req, res) => {
     const { currentPassword, newPassword } = req.body || {};
     const problem = passwordProblem(newPassword);
@@ -36,8 +37,42 @@ module.exports = function accountRoutes({ sessionStore }) {
     }
     userStore.setPassword(req.user.id, await bcrypt.hash(newPassword, auth.BCRYPT_COST));
     const ended = sessionStore.destroyUserSessions(req.user.id, req.sessionID);
-    logger.info(`[Account] '${req.user.username}' changed their password; ${ended} other session(s) signed out [IP: ${req.ip}]`);
-    res.json({ ok: true, signedOutSessions: ended });
+    const revoked = appPasswords.revokeAll(req.user.id);
+    logger.info(`[Account] '${req.user.username}' changed their password; ${ended} other session(s) signed out, ${revoked} app password(s) revoked [IP: ${req.ip}]`);
+    res.json({ ok: true, signedOutSessions: ended, revokedAppPasswords: revoked });
+  });
+
+  router.get('/account/app-passwords', (req, res) => {
+    res.json({ passwords: appPasswords.list(req.user.id) });
+  });
+
+  // Needs the account password, so a borrowed session can't mint a credential that
+  // outlives it.
+  router.post('/account/app-passwords', async (req, res) => {
+    const { name, currentPassword } = req.body || {};
+    const problem = appPasswords.nameProblem(name);
+    if (problem) return res.status(400).json({ error: 'invalid_name', message: problem });
+    const ok = typeof currentPassword === 'string'
+      && await bcrypt.compare(currentPassword, req.user.passwordHash);
+    if (!ok) {
+      await new Promise(r => setTimeout(r, 300));
+      return res.status(401).json({ error: 'wrong_password', message: 'Your account password is incorrect.' });
+    }
+    let created;
+    try {
+      created = appPasswords.create(req.user.id, name);
+    } catch (e) {
+      if (e.code === 'too_many') return res.status(409).json({ error: 'too_many', message: e.message });
+      throw e;
+    }
+    logger.info(`[Account] '${req.user.username}' created app password '${created.entry.name}' [IP: ${req.ip}]`);
+    res.status(201).json({ password: created.entry, secret: created.secret });
+  });
+
+  router.delete('/account/app-passwords/:id', (req, res) => {
+    if (!appPasswords.revoke(req.user.id, req.params.id)) return res.status(404).json({ error: 'not_found' });
+    logger.info(`[Account] '${req.user.username}' revoked an app password [IP: ${req.ip}]`);
+    res.json({ ok: true });
   });
 
   router.get('/admin/users', auth.requireOwner, (req, res) => {
@@ -82,6 +117,7 @@ module.exports = function accountRoutes({ sessionStore }) {
     if (!target) return res.status(404).json({ error: 'not_found' });
     userStore.setPassword(target.id, await bcrypt.hash(newPassword, auth.BCRYPT_COST));
     const ended = sessionStore.destroyUserSessions(target.id, target.id === req.user.id ? req.sessionID : '');
+    appPasswords.revokeAll(target.id);
     logger.info(`[Admin] '${req.user.username}' reset the password for '${target.username}'; ${ended} session(s) signed out [IP: ${req.ip}]`);
     res.json({ ok: true });
   });
@@ -117,6 +153,7 @@ module.exports = function accountRoutes({ sessionStore }) {
     for (const rec of shareStore.listByOwner(target.id)) shareStore.remove(rec.token);
     userStore.remove(target.id);
     sessionStore.destroyUserSessions(target.id);
+    appPasswords.revokeAll(target.id);
     if (deleteFiles) {
       for (const dir of [drives.userRootById(target.id), drives.cacheDirById(target.id)]) {
         if (!dir) continue;

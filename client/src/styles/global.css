@@ -996,6 +996,10 @@ body[data-theme="light"] .preview-save-overlay { background: rgba(248, 250, 252,
     to { opacity: 1; }
 }
 
+.settings-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.02em; }
+.settings-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; line-height: 1.6; color: var(--text-muted); }
+.settings-list strong { color: var(--text-main); font-weight: 600; }
+.settings-list code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
 .settings-note { margin: 0 2px; font-size: 13px; line-height: 1.6; color: var(--text-muted); }
 .settings-message { font-size: 13px; line-height: 1.6; margin: 0 2px; }
 .settings-message-success { color: #34d399; }
