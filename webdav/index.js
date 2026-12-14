@@ -1,4 +1,4 @@
-// /dav: the account's storage as a network drive (see WEBDAV-DESIGN.md). Requests sign in
+// /dav: the account's storage as a network drive. Requests sign in
 // with Basic auth and an app password and never use a session. Plain HTTP is accepted as
 // well as HTTPS.
 
