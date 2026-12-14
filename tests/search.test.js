@@ -6,7 +6,7 @@ const WebSocket = require('ws');
 const { isolate, cleanup, startServer, Client, signup, addUser, userRoot, linkDir } = require('./support/harness');
 
 const dataDir = isolate();
-const { LIMITS } = require('../search');
+const { LIMITS } = require('../server/files/search');
 let server;
 let client;
 let user;

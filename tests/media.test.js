@@ -6,7 +6,7 @@ const { execFileSync } = require('child_process');
 const { isolate, cleanup, startServer, Client, signup, uploadBuffer, userRoot } = require('./support/harness');
 
 const dataDir = isolate();
-const media = require('../media');
+const media = require('../server/files/media');
 const sharp = require('sharp');
 
 // Any command a shell ran from a filename would land here, never in the repository.

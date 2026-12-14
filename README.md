@@ -164,22 +164,16 @@ npm --prefix client run lint
 | Path | Purpose |
 | --- | --- |
 | `server.js` | Entry point: starts the server, handles signals and fatal errors. |
-| `app.js` | Assembles the Express app, the routes, and the search WebSocket. |
-| `routes/` | HTTP routes: sign-in, files, uploads, operations, trash, shares, accounts. |
-| `webdav/` | The WebDAV server at `/dav/` and its app passwords. |
-| `config.js` | Settings from environment variables, and where data lives. |
-| `auth.js`, `session-store.js`, `security.js` | Sessions and login guards, the session database, security headers and cross-site checks. |
-| `paths.js`, `drives.js` | Path safety rules, storage roots and drive access. |
-| `user-content.js` | How uploaded files are served (inline or as a download). |
-| `archive-extract.js` | Safe zip and tar.gz extraction. |
-| `media.js` | Video and raw photo previews (ffmpeg, ImageMagick, ExifTool). |
-| `search.js` | Search over the WebSocket. |
-| `trash.js` | The trash: moving items aside, restoring, emptying, and expiry. |
-| `db.js`, `user-store.js`, `share-store.js`, `operation-store.js` | Data storage. |
-| `operation-runner.js` | Runs long operations like copy and move, and resumes them after a crash. |
-| `dir-size.js`, `size-worker.js`, `space-check.js` | Folder sizes and free space checks. |
-| `bandwidth.js`, `network-stats.js` | Usage statistics. |
-| `logger.js`, `process-guard.js` | Logging, and what happens to an unexpected error. |
+| `server/app.js` | Assembles the Express app, the routes, and the search WebSocket. |
+| `server/config.js` | Settings from environment variables, and where data lives. |
+| `server/auth.js`, `server/security.js` | Sessions and login guards, security headers and cross-site checks. |
+| `server/logger.js`, `server/process-guard.js` | Logging, and what happens to an unexpected error. |
+| `server/fa-cache.js` | Serves the icon font from a local copy. |
+| `server/routes/` | HTTP routes: sign-in, files, uploads, operations, trash, shares, accounts. |
+| `server/webdav/` | The WebDAV server at `/dav/` and its app passwords. |
+| `server/files/` | Everything that touches stored files: path safety rules, drives, long operations like copy and move, archive extraction, previews, search, trash, and size and free space checks. |
+| `server/stores/` | Data storage: the database, accounts, sessions, share links, and operations. |
+| `server/stats/` | Bandwidth and network statistics. |
 | `tests/` | Server tests (`npm test`). |
 | `client/` | React web client, built with Vite. |
 | `assets/`, `public/` | Static images and fonts. |

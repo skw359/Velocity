@@ -13,7 +13,7 @@ after(async () => {
 });
 
 test('config parses the proxy and cookie settings', () => {
-  const config = require('../config');
+  const config = require('../server/config');
   assert.strictEqual(config.TRUST_PROXY, false);
   assert.strictEqual(config.SECURE_COOKIES, 'auto');
   assert.strictEqual(config.SIGNUP_MODE, 'open');

@@ -76,15 +76,6 @@ export async function apiDeleteItem(name, path, drive) {
   return fetchWithAuthCheck('/api/delete', { method: 'POST', body: formData });
 }
 
-export async function apiRenameItem(oldName, newName, path, drive) {
-  const formData = new FormData();
-  formData.append('oldName', oldName);
-  formData.append('newName', newName);
-  formData.append('path', path);
-  formData.append('drive', drive);
-  return fetchWithAuthCheck('/api/rename', { method: 'POST', body: formData });
-}
-
 // Returns { conflicts: [{ name, type }], existingNames: [...] } for the given top-level names.
 export async function apiCheckConflicts(path, drive, names) {
   const formData = new FormData();
@@ -96,66 +87,12 @@ export async function apiCheckConflicts(path, drive, names) {
   return res.json();
 }
 
-export async function apiCreateFolder(folder, path, drive) {
-  const formData = new FormData();
-  formData.append('folder', folder);
-  formData.append('path', path);
-  formData.append('drive', drive);
-  return fetchWithAuthCheck('/api/create-folder', { method: 'POST', body: formData });
-}
-
-export async function apiCreateFile(filename, path, drive) {
-  const formData = new FormData();
-  formData.append('filename', filename);
-  formData.append('path', path);
-  formData.append('drive', drive);
-  return fetchWithAuthCheck('/api/create-file', { method: 'POST', body: formData });
-}
-
 export async function apiSaveFile(name, path, drive, content) {
   return fetchWithAuthCheck('/api/save-file', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, path, drive, content }),
   });
-}
-
-export async function apiExtract(name, path, drive) {
-  const formData = new FormData();
-  formData.append('name', name);
-  formData.append('path', path);
-  formData.append('drive', drive);
-  return fetchWithAuthCheck('/api/extract', { method: 'POST', body: formData });
-}
-
-export async function apiCompress(name, type, path, drive) {
-  const formData = new FormData();
-  formData.append('name', name);
-  formData.append('path', path);
-  formData.append('type', type);
-  formData.append('drive', drive);
-  return fetchWithAuthCheck('/api/compress', { method: 'POST', body: formData });
-}
-
-export async function apiCopy(name, path, drive) {
-  const formData = new FormData();
-  formData.append('name', name);
-  formData.append('path', path);
-  formData.append('drive', drive);
-  return fetchWithAuthCheck('/api/copy', { method: 'POST', body: formData });
-}
-
-export async function apiTransfer({ name, sourcePath, sourceDrive, destPath, destDrive, mode, conflict }) {
-  const formData = new FormData();
-  formData.append('name', name);
-  formData.append('sourcePath', sourcePath);
-  formData.append('sourceDrive', sourceDrive);
-  formData.append('destPath', destPath);
-  formData.append('destDrive', destDrive);
-  formData.append('mode', mode);
-  // 'replace' | 'rename': only sent when resolving a name clash.
-  if (conflict) formData.append('conflict', conflict);
-  return fetchWithAuthCheck('/api/transfer', { method: 'POST', body: formData });
 }
 
 // Refusals before an operation starts: 507 = not enough space, JSON 403 = drive access denied.
@@ -300,12 +237,6 @@ export async function apiGetVideoPreview(path, drive) {
     const errorData = await res.json();
     throw new Error(errorData.message || 'Preview not available');
   }
-  return res.json();
-}
-
-export async function apiCheckAuth() {
-  const res = await fetch('/api/auth-status');
-  if (!res.ok) return { loggedIn: false };
   return res.json();
 }
 

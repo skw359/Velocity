@@ -7,7 +7,7 @@ const { isolate, cleanup, linkDir } = require('./support/harness');
 const dataDir = isolate();
 after(() => cleanup(dataDir));
 
-const paths = require('../paths');
+const paths = require('../server/files/paths');
 
 const root = path.join(dataDir, 'root');
 const outside = path.join(dataDir, 'outside');

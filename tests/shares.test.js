@@ -6,7 +6,7 @@ const path = require('path');
 const { isolate, cleanup, startServer, Client, signup, addUser, userRoot } = require('./support/harness');
 
 const dataDir = isolate();
-const shareStore = require('../share-store');
+const shareStore = require('../server/stores/share-store');
 
 let server;
 let alice;

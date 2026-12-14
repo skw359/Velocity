@@ -5,7 +5,7 @@ const path = require('path');
 const { isolate, cleanup, startServer, Client, signup, uploadBuffer, userRoot, linkDir } = require('./support/harness');
 
 const dataDir = isolate();
-const dirSize = require('../dir-size');
+const dirSize = require('../server/files/dir-size');
 const tree = path.join(dataDir, 'tree');
 
 before(() => {

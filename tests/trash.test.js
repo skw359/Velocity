@@ -5,12 +5,12 @@ const path = require('path');
 const { isolate, cleanup, startServer, Client, signup, addUser, userRoot } = require('./support/harness');
 
 const dataDir = isolate();
-const drives = require('../drives');
-const store = require('../operation-store');
-const runner = require('../operation-runner');
-const trash = require('../trash');
-const app = require('../app');
-const { db } = require('../db');
+const drives = require('../server/files/drives');
+const store = require('../server/stores/operation-store');
+const runner = require('../server/files/operation-runner');
+const trash = require('../server/files/trash');
+const app = require('../server/app');
+const { db } = require('../server/stores/db');
 
 const extDrive = path.join(dataDir, 'external-disk');
 

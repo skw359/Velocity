@@ -24,7 +24,7 @@ function isolate(env = {}) {
     NO_COLOR: '1',
     ...env,
   });
-  const config = require('../../config');
+  const config = require('../../server/config');
   assert.ok(config.DATA_DIR.startsWith(fs.realpathSync.native(os.tmpdir())), `refusing to run outside the temp dir: ${config.DATA_DIR}`);
   assert.ok(config.DB_FILE.startsWith(dataDir), 'test database must live in the temp data dir');
   return dataDir;
@@ -35,7 +35,7 @@ function cleanup(dataDir) {
 }
 
 async function startServer() {
-  const { createApp } = require('../../app');
+  const { createApp } = require('../../server/app');
   const instance = createApp();
   const { port } = await instance.listen(0, '127.0.0.1');
   return { instance, port, base: `http://127.0.0.1:${port}`, close: () => instance.close() };

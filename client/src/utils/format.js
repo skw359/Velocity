@@ -18,15 +18,6 @@ export function formatDate(dateString) {
   return `${month}/${day}/${year} at ${hours}:${minutes}`;
 }
 
-export function formatDateOnly(dateString) {
-  if (!dateString) return 'Unknown';
-  const date = new Date(dateString);
-  const day = date.getDate().toString().padStart(2, '0');
-  const month = (date.getMonth() + 1).toString().padStart(2, '0');
-  const year = date.getFullYear();
-  return `${day}/${month}/${year}`;
-}
-
 export function formatDateTime(dateString) {
   if (!dateString) return 'Unknown';
   const date = new Date(dateString);
@@ -36,17 +27,6 @@ export function formatDateTime(dateString) {
   const hours = date.getHours().toString().padStart(2, '0');
   const minutes = date.getMinutes().toString().padStart(2, '0');
   return `${day}/${month}/${year} at ${hours}:${minutes}`;
-}
-
-export function formatSpeed(bytesPerSecond, decimals = 1) {
-  if (!+bytesPerSecond) return '0 B/s';
-  const bitsPerSecond = bytesPerSecond * 8;
-  const k = 1000;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ['bps', 'Kbps', 'Mbps', 'Gbps', 'Tbps'];
-  if (bitsPerSecond < 1) return `${bitsPerSecond.toFixed(dm)} bps`;
-  const i = Math.floor(Math.log(bitsPerSecond) / Math.log(k));
-  return `${parseFloat((bitsPerSecond / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
 export const languageMap = {

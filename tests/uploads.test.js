@@ -9,7 +9,7 @@ const {
 } = require('./support/harness');
 
 const dataDir = isolate();
-const { partialPathFor } = require('../routes/uploads');
+const { partialPathFor } = require('../server/routes/uploads');
 let server;
 let client;
 let user;
@@ -202,8 +202,8 @@ test('canceling an upload removes its partial files', async () => {
 });
 
 test('partial files of an upload idle for a day are removed; a recent one is kept', async () => {
-  const { cleanupAbandonedUploads } = require('../routes/uploads');
-  const { db } = require('../db');
+  const { cleanupAbandonedUploads } = require('../server/routes/uploads');
+  const { db } = require('../server/stores/db');
   const data = crypto.randomBytes(CHUNK_SIZE + 1);
   const partials = {};
   const ops = {};
@@ -296,8 +296,8 @@ test('a chunk aborted mid-transfer releases its file for the retry', async () =>
 });
 
 test('the first chunk is refused with 507 when the disk cannot hold the file', async () => {
-  const spaceCheck = require('../space-check');
-  const drives = require('../drives');
+  const spaceCheck = require('../server/files/space-check');
+  const drives = require('../server/files/drives');
   spaceCheck.init({ getSafePath: drives.getSafePathForUser, driveName: drives.driveName, formatBytes: String, freeBytes: async () => 1024 });
   try {
     const res = await sendChunk(client, { name: 'huge.bin', index: 0, total: 1, size: 5000, data: Buffer.alloc(5000) });

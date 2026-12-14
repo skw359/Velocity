@@ -6,9 +6,9 @@ const os = require('os');
 const net = require('net');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { isOperationalError } = require('../process-guard');
+const { isOperationalError } = require('../server/process-guard');
 
-const GUARD = JSON.stringify(path.join(__dirname, '..', 'process-guard.js'));
+const GUARD = JSON.stringify(path.join(__dirname, '..', 'server', 'process-guard.js'));
 
 // Runs `body` in a child that has the guards installed; onFatal exits with code 70.
 function runGuarded(body) {

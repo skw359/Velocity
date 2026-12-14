@@ -11,12 +11,9 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const declared = new Set(Object.keys(pkg.dependencies || {}));
 
 function sourceFiles() {
-  const files = fs.readdirSync(ROOT).filter((f) => f.endsWith('.js')).map((f) => path.join(ROOT, f));
-  for (const sub of ['routes', 'webdav', path.join('webdav', 'methods')]) {
-    const dir = path.join(ROOT, sub);
-    for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) files.push(path.join(dir, f));
-  }
-  return files;
+  const dir = path.join(ROOT, 'server');
+  const files = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f));
+  return [path.join(ROOT, 'server.js'), ...files];
 }
 
 function requiredPackages(file) {

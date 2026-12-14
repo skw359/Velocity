@@ -34,7 +34,7 @@ jobs:
 
       - name: Check server syntax
         shell: bash
-        run: for f in *.js routes/*.js tests/*.js tests/support/*.js; do node --check "$f"; done
+        run: git ls-files -z '*.js' ':!client' | xargs -0 -n1 node --check
 
       - name: Run server tests
         run: npm test

@@ -12,7 +12,7 @@ after(async () => {
 });
 
 function sessionRows() {
-  return require('../db').db.prepare('SELECT COUNT(*) AS c FROM sessions').get().c;
+  return require('../server/stores/db').db.prepare('SELECT COUNT(*) AS c FROM sessions').get().c;
 }
 
 function cookieLine(res) {
@@ -34,7 +34,7 @@ test('two simultaneous first sign-ups produce exactly one owner', async () => {
   assert.deepStrictEqual(statuses, [200, 403], `${ra.text} / ${rb.text}`);
   const winner = ra.status === 200 ? ra : rb;
   assert.strictEqual(winner.json().user.role, 'owner');
-  assert.strictEqual(require('../user-store').count(), 1);
+  assert.strictEqual(require('../server/stores/user-store').count(), 1);
   owner = ra.status === 200 ? a : b;
   ownerUser = winner.json().user;
 });
@@ -146,7 +146,7 @@ test('after the owner exists, sign-up is closed and the owner adds accounts', as
   const res = await new Client(server.base).post('/api/signup', { json: { username: 'intruder', password: 'password123' } });
   assert.strictEqual(res.status, 403);
   assert.strictEqual(res.json().error, 'signup_closed');
-  assert.strictEqual(require('../user-store').getByUsername('intruder'), null);
+  assert.strictEqual(require('../server/stores/user-store').getByUsername('intruder'), null);
 
   const created = await addUser(owner, server.base, 'invited', { externalDrives: 'none' });
   assert.strictEqual(created.user.role, 'user');
