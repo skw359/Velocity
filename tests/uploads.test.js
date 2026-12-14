@@ -28,7 +28,7 @@ const root = () => userRoot(dataDir, user.id);
 
 async function newUploadOp(c, files, dir = '/') {
   const res = await c.post('/api/operations', {
-    json: { type: 'upload', destDrive: 'internal', destPath: dir, items: files.map((f) => ({ name: path.basename(f.relPath), relPath: f.relPath, size: f.size, sourceDrive: 'internal', sourcePath: dir })) },
+    json: { type: 'upload', destDrive: 'internal', destPath: dir, items: files.map((f) => ({ name: path.basename(f.relPath), relPath: f.relPath, size: f.size, sourceDrive: 'internal', sourcePath: dir, conflict: f.conflict })) },
   });
   assert.strictEqual(res.status, 200, res.text);
   return res.json();
@@ -129,7 +129,7 @@ test('a stale file at the destination is never mistaken for uploaded bytes', asy
   const stalePath = path.join(root(), 'stale.bin');
   fs.writeFileSync(stalePath, crypto.randomBytes(3 * CHUNK_SIZE)); // bigger than the new file
   const data = crypto.randomBytes(CHUNK_SIZE + 50);
-  const rec = await newUploadOp(client, [{ relPath: 'stale.bin', size: data.length }]);
+  const rec = await newUploadOp(client, [{ relPath: 'stale.bin', size: data.length, conflict: 'replace' }]);
   // The old code reported the stale file's size here, and the client skipped "uploaded" chunks.
   assert.strictEqual((await client.get(`/api/upload-offset?opId=${rec.id}&file=stale.bin`)).json().offset, 0);
   assert.strictEqual((await uploadBuffer(client, { name: 'stale.bin', data, opId: rec.id })).status, 200);
@@ -140,7 +140,7 @@ test('the file being replaced stays intact until the new one is complete, then g
   const dest = path.join(root(), 'keep.txt');
   fs.writeFileSync(dest, 'the original');
   const data = crypto.randomBytes(CHUNK_SIZE + 10);
-  const rec = await newUploadOp(client, [{ relPath: 'keep.txt', size: data.length }]);
+  const rec = await newUploadOp(client, [{ relPath: 'keep.txt', size: data.length, conflict: 'replace' }]);
   assert.strictEqual((await sendChunk(client, { name: 'keep.txt', index: 0, total: 2, size: data.length, data: data.subarray(0, CHUNK_SIZE), opId: rec.id })).status, 200);
   assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'the original');
   assert.strictEqual((await sendChunk(client, { name: 'keep.txt', index: 1, total: 2, size: data.length, data: Buffer.alloc(3), opId: rec.id })).status, 400);
@@ -157,6 +157,25 @@ test('the file being replaced stays intact until the new one is complete, then g
   const restored = (await client.post(`/api/trash/${trashed.id}/restore`)).json();
   assert.strictEqual(restored.name, 'keep-1.txt', 'restoring next to the new file keeps both');
   assert.strictEqual(fs.readFileSync(path.join(root(), 'keep-1.txt'), 'utf8'), 'the original');
+});
+
+test('an upload not told to replace keeps what has its name and saves beside it', async () => {
+  fs.writeFileSync(path.join(root(), 'clash.txt'), 'arrived meanwhile');
+  fs.mkdirSync(path.join(root(), 'clash-dir.txt'));
+  const data = crypto.randomBytes(CHUNK_SIZE + 5);
+  const rec = await newUploadOp(client, [{ relPath: 'clash.txt', size: data.length }]);
+  assert.strictEqual((await uploadBuffer(client, { name: 'clash.txt', data, opId: rec.id })).status, 200);
+  assert.strictEqual(fs.readFileSync(path.join(root(), 'clash.txt'), 'utf8'), 'arrived meanwhile');
+  assert.ok(fs.readFileSync(path.join(root(), 'clash-1.txt')).equals(data));
+  assert.strictEqual((await op(client, rec.id)).status, 'completed');
+
+  // No upload record, so no replace choice.
+  assert.strictEqual((await uploadBuffer(client, { name: 'clash-dir.txt', data: Buffer.from('loose') })).status, 200);
+  assert.ok(fs.statSync(path.join(root(), 'clash-dir.txt')).isDirectory());
+  assert.strictEqual(fs.readFileSync(path.join(root(), 'clash-dir-1.txt'), 'utf8'), 'loose');
+
+  const trashed = (await client.get('/api/trash')).json().items.map((it) => it.name);
+  assert.ok(!trashed.includes('clash.txt') && !trashed.includes('clash-dir.txt'), 'nothing was set aside');
 });
 
 test('a re-sent last chunk of a finished file is acknowledged without rewriting it', async () => {

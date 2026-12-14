@@ -8,8 +8,8 @@
 // size. Resume offsets come from what this upload recorded as received, never from the
 // size of whatever file happens to be at the path.
 //
-// Chunks go into a hidden partial file; only a complete file takes the real name, and
-// whatever had that name goes to the trash first.
+// Chunks go into a hidden partial file; only a complete file takes the real name, or a
+// free name beside it if something has that name and replacing it wasn't chosen.
 
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,7 @@ const spaceCheck = require('../space-check');
 const media = require('../media');
 const dirSize = require('../dir-size');
 const trash = require('../trash');
-const { sanitizeUploadedRelativePath, resolveInside, ensureDir } = require('../paths');
+const { sanitizeUploadedRelativePath, resolveInside, ensureDir, findFreeTransferName } = require('../paths');
 const { str, formatBytes, assertWritable, assertReadable, sendInsufficientSpace } = require('./helpers');
 
 const CHUNK_SIZE = 10 * 1024 * 1024; // MUST match CHUNK_SIZE in client/src/hooks/useUpload.js
@@ -156,15 +156,22 @@ async function resumeOffset(item, partialPath) {
     return Math.max(0, Math.min(size, item.bytesReceived || 0));
 }
 
-async function commitUpload(partial, finalDestPath, { user, driveId, dir }) {
+// Without `replace`, anything at the name appeared after the client's check, so it is kept.
+async function commitUpload(partial, finalDestPath, { user, driveId, dir, replace }) {
+    let dest = finalDestPath;
     let existing = true;
-    try { await fs.promises.lstat(finalDestPath); } catch { existing = false; }
-    if (existing) {
+    try { await fs.promises.lstat(dest); } catch { existing = false; }
+    if (existing && replace) {
         await trash.moveToTrash({
-            userId: user.id, drive: driveId, dir, name: path.basename(finalDestPath), fullPath: finalDestPath, reason: 'replaced',
+            userId: user.id, drive: driveId, dir, name: path.basename(dest), fullPath: dest, reason: 'replaced',
         });
+    } else if (existing) {
+        const destDir = path.dirname(dest);
+        dest = path.join(destDir, findFreeTransferName(destDir, path.basename(dest), false));
+        logger.info(`[Upload] '${path.basename(finalDestPath)}' already exists and wasn't chosen to be replaced; saved as '${path.basename(dest)}'.`);
     }
-    await fs.promises.rename(partial, finalDestPath);
+    await fs.promises.rename(partial, dest);
+    return dest;
 }
 
 function driveRelativeDir(currentPath, sanitizedRelativePath) {
@@ -273,6 +280,7 @@ module.exports = function uploadRoutes() {
         res.once('finish', () => { if (req.socket) req.socket.setTimeout(0); });
 
         let alreadyDone = false;
+        let savedPath = finalDestPath;
         try {
             await withFileLock(finalDestPath, async () => {
                 // A re-sent last chunk of a finished file (its reply was lost).
@@ -324,8 +332,9 @@ module.exports = function uploadRoutes() {
                             offset: await resumeOffset(item, partialPath),
                         });
                     }
-                    await commitUpload(partialPath, finalDestPath, {
+                    savedPath = await commitUpload(partialPath, finalDestPath, {
                         user: req.user, driveId, dir: driveRelativeDir(currentPath, sanitizedRelativePath),
+                        replace: !!item && item.conflict === 'replace',
                     });
                 }
             });
@@ -364,8 +373,8 @@ module.exports = function uploadRoutes() {
 
         if (isLast) {
             logger.info(`[Upload] Completed: ${sanitizedRelativePath} (${formatBytes(totalFileSize)})`);
-            dirSize.invalidate(finalDestPath);
-            media.enqueue(finalDestPath, drives.userCacheDir(req.user));
+            dirSize.invalidate(savedPath);
+            media.enqueue(savedPath, drives.userCacheDir(req.user));
             noteFileCompleted(sessionKey);
         }
         res.status(200).send('Chunk received.');
