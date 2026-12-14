@@ -131,6 +131,7 @@ module.exports = {
   BCRYPT_COST,
   SESSION_COOKIE,
   DUMMY_HASH,
+  getSessionSecret,
   createSessionMiddleware,
   clearSessionCookie,
   isThrottled,

@@ -113,12 +113,18 @@ function createSelection({ ownerId, drive, items, access }) {
   });
 }
 
-function setAccess(token, access) {
+function update(token, { access, expiresAt, passwordHash } = {}) {
   const rec = shares.get(token);
   if (!rec) return null;
-  rec.access = access === 'public' ? 'public' : 'restricted';
+  if (access !== undefined) rec.access = access === 'public' ? 'public' : 'restricted';
+  if (expiresAt !== undefined) rec.expiresAt = expiresAt || null;
+  if (passwordHash !== undefined) rec.passwordHash = passwordHash || null;
   persist();
   return rec;
+}
+
+function isExpired(rec, now = Date.now()) {
+  return !!(rec && rec.expiresAt && Date.parse(rec.expiresAt) <= now);
 }
 
 function remove(token) {
@@ -130,6 +136,6 @@ function remove(token) {
 load();
 
 module.exports = {
-  get, create, createSelection, findByTarget, setAccess, remove,
-  isOwner, listByOwner,
+  get, create, createSelection, findByTarget, update, remove,
+  isOwner, isExpired, listByOwner,
 };

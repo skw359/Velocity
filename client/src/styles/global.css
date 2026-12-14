@@ -1092,6 +1092,32 @@ body[data-theme="light"] .settings-account-tag-off { background-color: #FDF3D8; 
 .share-access-label { font-size: 14px; font-weight: 600; color: var(--text-main); }
 .share-access-desc { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
 
+.share-modal { max-height: 90vh; overflow-y: auto; }
+.share-options { display: flex; flex-direction: column; gap: 10px; }
+.share-option-stack { flex-direction: column; align-items: stretch; gap: 12px; }
+.share-option-head { display: flex; align-items: center; gap: 16px; }
+.share-option-stack .share-link-input { width: 100%; }
+.share-password-form { margin-bottom: 0; }
+.share-access-warning { color: #ffc107; }
+body[data-theme="light"] .share-access-warning { color: #7a5200; }
+.share-select {
+    flex-shrink: 0; height: 40px; padding: 0 12px;
+    background-color: var(--input-bg); border: 1px solid var(--input-border);
+    border-radius: 8px; color: var(--text-main); font-size: 13px;
+    font-family: 'Montserrat', sans-serif; cursor: pointer;
+}
+.share-select:focus-visible, .share-text-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.share-select:disabled { opacity: 0.5; cursor: default; }
+.share-text-btn {
+    align-self: flex-start; background: none; border: none; padding: 4px 0;
+    color: var(--accent-color); font-size: 13px; font-weight: 600;
+    font-family: 'Montserrat', sans-serif; cursor: pointer;
+}
+.share-text-btn:hover { text-decoration: underline; }
+.share-error { color: #f87171; font-size: 13px; line-height: 1.5; margin: 12px 0 0; text-align: center; }
+body[data-theme="light"] .share-error { color: #bc303a; }
+.share-unlock-form { max-width: 380px; margin: 4px auto 0; }
+
 .share-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 22px; }
 .share-revoke-btn {
     background: none; border: none; color: #f87171; font-size: 13px; font-weight: 600;
