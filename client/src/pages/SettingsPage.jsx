@@ -3,6 +3,7 @@ import { bandwidthWidgetEnabled, setBandwidthWidgetEnabled } from '../utils/uiPr
 import {
   apiChangePassword, apiListAccounts, apiCreateAccount, apiResetAccountPassword,
   apiSetAccountStatus, apiSetAccountDrives, apiDeleteAccount,
+  apiListAppPasswords, apiCreateAppPassword, apiRevokeAppPassword,
 } from '../api/fetch';
 
 const DRIVE_LABEL = { none: 'No access', ro: 'Read only', rw: 'Read & write' };
@@ -35,6 +36,18 @@ export default function SettingsPage({ active, account }) {
   const [newDrives, setNewDrives] = useState('ro');
   const [createBusy, setCreateBusy] = useState(false);
 
+  const davAddress = `${window.location.origin}/dav/`;
+  const davPlainHttp = window.location.protocol === 'http:';
+  const davLinuxAddress = `${davPlainHttp ? 'dav' : 'davs'}://${window.location.host}/dav/`;
+  const [davHelpOpen, setDavHelpOpen] = useState(false);
+  const [davOpen, setDavOpen] = useState(false);
+  const [appPasswords, setAppPasswords] = useState([]);
+  const [apName, setApName] = useState('');
+  const [apAccountPw, setApAccountPw] = useState('');
+  const [apBusy, setApBusy] = useState(false);
+  const [apSecret, setApSecret] = useState(null); // { name, secret }, shown once
+  const [davMsg, setDavMsg] = useState(null); // { ok, text }
+
   useEffect(() => {
     if (active) {
       headingRef.current?.focus({ preventScroll: true });
@@ -60,6 +73,40 @@ export default function SettingsPage({ active, account }) {
     } catch (e) { setAccMsg({ ok: false, text: e.message || 'Could not load accounts.' }); }
   }, []);
 
+  const refreshAppPasswords = useCallback(async () => {
+    try {
+      const data = await apiListAppPasswords();
+      setAppPasswords(data.passwords || []);
+    } catch (e) { setDavMsg({ ok: false, text: e.message || 'Could not load app passwords.' }); }
+  }, []);
+
+  const handleCreateAppPassword = async () => {
+    setApBusy(true);
+    setDavMsg(null);
+    try {
+      const { password, secret } = await apiCreateAppPassword(apName.trim(), apAccountPw);
+      setApSecret({ name: password.name, secret });
+      setApName(''); setApAccountPw('');
+      await refreshAppPasswords();
+    } catch (e) {
+      setDavMsg({ ok: false, text: e.message || 'Could not create the app password.' });
+    } finally {
+      setApBusy(false);
+    }
+  };
+
+  const handleRevokeAppPassword = async (entry) => {
+    if (!window.confirm(`Revoke '${entry.name}'? Any device using it is cut off at its next request.`)) return;
+    setDavMsg(null);
+    try {
+      await apiRevokeAppPassword(entry.id);
+      setDavMsg({ ok: true, text: `Revoked '${entry.name}'.` });
+      await refreshAppPasswords();
+    } catch (e) {
+      setDavMsg({ ok: false, text: e.message || 'Could not revoke that app password.' });
+    }
+  };
+
   const handleCreateAccount = async () => {
     if (newPw.length < 8) { setAccMsg({ ok: false, text: 'Password must be at least 8 characters.' }); return; }
     setCreateBusy(true);
@@ -82,8 +129,9 @@ export default function SettingsPage({ active, account }) {
     if (pwNew !== pwConfirm) { setPwMsg({ ok: false, text: 'New passwords do not match.' }); return; }
     setPwBusy(true);
     try {
-      await apiChangePassword(pwCurrent, pwNew);
-      setPwMsg({ ok: true, text: 'Password changed.' });
+      const { revokedAppPasswords } = await apiChangePassword(pwCurrent, pwNew);
+      setPwMsg({ ok: true, text: revokedAppPasswords ? `Password changed. ${revokedAppPasswords} app password(s) were revoked.` : 'Password changed.' });
+      if (revokedAppPasswords) { setAppPasswords([]); setApSecret(null); }
       setPwCurrent(''); setPwNew(''); setPwConfirm('');
       setPwOpen(false);
     } catch (e) {
@@ -221,7 +269,7 @@ export default function SettingsPage({ active, account }) {
 
         {settingsRow(
           'Change password',
-          'You need your current password. Your other sessions are signed out.',
+          'You need your current password. Your other sessions are signed out and your app passwords revoked.',
           <button className="modal-button modal-button-cancel" aria-expanded={pwOpen} aria-controls="settings-password-form" onClick={() => { setPwOpen(!pwOpen); setPwMsg(null); }}>
             {pwOpen ? 'Close' : 'Change'}
           </button>,
@@ -239,6 +287,110 @@ export default function SettingsPage({ active, account }) {
 
         {pwMsg && (
           <p className={`settings-message settings-message-${pwMsg.ok ? 'success' : 'error'}`} role="status">{pwMsg.text}</p>
+        )}
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-webdav-heading">
+        <h2 className="settings-section-title" id="settings-webdav-heading">Network drive (WebDAV)</h2>
+
+        {settingsRow(
+          'Address',
+          'Open your storage as a network drive. Files you delete or replace there go to the trash, as they do here.',
+          <button className="modal-button modal-button-cancel" aria-expanded={davHelpOpen} aria-controls="settings-webdav-help" onClick={() => setDavHelpOpen(!davHelpOpen)}>
+            {davHelpOpen ? 'Hide help' : 'How to connect'}
+          </button>,
+        )}
+        <div className="settings-form">
+          <input
+            type="text" className="file-input-field settings-mono" aria-label="WebDAV address" readOnly
+            value={davAddress} onFocus={(e) => e.target.select()}
+          />
+          {davHelpOpen && (
+            <ul className="settings-list" id="settings-webdav-help">
+              <li>
+                <strong>Windows:</strong> in File Explorer choose <em>This PC → Map network drive</em> and enter the address above.
+                The WebClient service must be running. Explorer refuses files over 50 MB until <code>FileSizeLimitInBytes</code> under{' '}
+                <code>HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters</code> is raised (up to 4294967295) and WebClient
+                is restarted; for large files, rclone or a WebDAV app copes better.
+                {davPlainHttp && <> Over plain HTTP, Windows also needs <code>BasicAuthLevel</code> set to 2 in the same place.</>}
+              </li>
+              <li><strong>macOS:</strong> in Finder choose <em>Go → Connect to Server</em> and enter the address above.</li>
+              <li><strong>Linux:</strong> in Files choose <em>Other Locations</em> and enter <code>{davLinuxAddress}</code>.</li>
+              <li><strong>rclone:</strong> add a remote of type <code>webdav</code>, vendor <code>rclone</code> (so files keep their modification times), with the address above.</li>
+              <li><strong>Phones and tablets:</strong> any WebDAV file manager works with the address above.</li>
+              <li>
+                Names are case-sensitive on a Linux server: <em>Report.txt</em> and <em>report.txt</em> can both exist there,
+                but Windows and macOS show only one of them.
+              </li>
+            </ul>
+          )}
+        </div>
+
+        {settingsRow(
+          'App passwords',
+          `Sign in with your username${account ? ` (${account.username})` : ''} and an app password, never your account password. Give each device its own.`,
+          <button className="modal-button modal-button-cancel" aria-expanded={davOpen} aria-controls="settings-webdav" onClick={() => { const n = !davOpen; setDavOpen(n); setDavMsg(null); setApSecret(null); if (n) refreshAppPasswords(); }}>
+            {davOpen ? 'Close' : 'Manage'}
+          </button>,
+        )}
+
+        {davOpen && (
+          <div className="settings-form" id="settings-webdav">
+            {apSecret ? (
+              <div className="settings-panel">
+                <p>
+                  The app password for <strong>{apSecret.name}</strong>. Enter it on that device now: it is not shown again.
+                </p>
+                <input
+                  type="text" className="file-input-field settings-mono" aria-label={`App password for ${apSecret.name}`} readOnly
+                  value={apSecret.secret} onFocus={(e) => e.target.select()} autoFocus
+                />
+                <button className="modal-button modal-button-cancel" onClick={() => setApSecret(null)}>Done</button>
+              </div>
+            ) : (
+              <div className="settings-panel">
+                <p>Create an app password. You need your account password to do it.</p>
+                <input
+                  type="text" className="file-input-field" aria-label="App password name" placeholder="Name, such as Work laptop"
+                  value={apName} onChange={(e) => setApName(e.target.value)} maxLength={64} autoComplete="off"
+                />
+                <input
+                  type="password" className="file-input-field" aria-label="Your account password" placeholder="Your account password"
+                  value={apAccountPw} onChange={(e) => setApAccountPw(e.target.value)} autoComplete="current-password"
+                />
+                <button className="modal-button modal-button-delete" disabled={apBusy || !apName.trim() || !apAccountPw} onClick={handleCreateAppPassword}>
+                  {apBusy ? 'Creating…' : 'Create app password'}
+                </button>
+              </div>
+            )}
+
+            {appPasswords.length === 0 && <p className="settings-note">No app passwords yet.</p>}
+            {appPasswords.map((entry) => (
+              <div key={entry.id} className="settings-account">
+                <div className="settings-account-head">
+                  <span className="settings-account-name">{entry.name}</span>
+                  <span className="settings-account-meta">
+                    Created {new Date(entry.createdAt).toLocaleDateString()}
+                    {entry.lastUsedAt ? ` · last used ${new Date(entry.lastUsedAt).toLocaleString()}` : ' · never used'}
+                  </span>
+                </div>
+                <div className="settings-actions">
+                  <button className="modal-button modal-button-delete" onClick={() => handleRevokeAppPassword(entry)}>Revoke</button>
+                </div>
+              </div>
+            ))}
+
+            {davPlainHttp && (
+              <p className="settings-note">
+                This server is on plain HTTP, so app passwords cross the network unencrypted: fine on a home network you trust,
+                but use HTTPS for anything else.
+              </p>
+            )}
+
+            {davMsg && (
+              <p className={`settings-message settings-message-${davMsg.ok ? 'success' : 'error'}`} role="status">{davMsg.text}</p>
+            )}
+          </div>
         )}
       </section>
 

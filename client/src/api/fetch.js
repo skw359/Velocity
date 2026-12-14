@@ -461,6 +461,29 @@ export async function apiChangePassword(currentPassword, newPassword) {
   return data;
 }
 
+export async function apiListAppPasswords() {
+  const res = await fetchWithAuthCheck('/api/account/app-passwords');
+  if (!res.ok) throw new Error('Could not load app passwords.');
+  return res.json(); // { passwords: [{ id, name, createdAt, lastUsedAt }] }
+}
+
+export async function apiCreateAppPassword(name, currentPassword) {
+  const res = await fetchWithAuthCheck('/api/account/app-passwords', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, currentPassword }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Could not create the app password.');
+  return data; // { password, secret }
+}
+
+export async function apiRevokeAppPassword(id) {
+  const res = await fetchWithAuthCheck(`/api/account/app-passwords/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Could not revoke that app password.');
+  return res.json();
+}
+
 export async function apiListAccounts() {
   const res = await fetchWithAuthCheck('/api/admin/users');
   if (!res.ok) throw new Error('Could not load accounts.');

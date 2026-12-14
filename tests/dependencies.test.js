@@ -12,8 +12,10 @@ const declared = new Set(Object.keys(pkg.dependencies || {}));
 
 function sourceFiles() {
   const files = fs.readdirSync(ROOT).filter((f) => f.endsWith('.js')).map((f) => path.join(ROOT, f));
-  const routes = path.join(ROOT, 'routes');
-  for (const f of fs.readdirSync(routes)) if (f.endsWith('.js')) files.push(path.join(routes, f));
+  for (const sub of ['routes', 'webdav', path.join('webdav', 'methods')]) {
+    const dir = path.join(ROOT, sub);
+    for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) files.push(path.join(dir, f));
+  }
   return files;
 }
 

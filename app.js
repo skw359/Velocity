@@ -34,6 +34,7 @@ const trashRoutes = require('./routes/trash');
 const accountRoutes = require('./routes/account');
 const systemRoutes = require('./routes/system');
 const { shareRoutes, publicShareRoutes } = require('./routes/shares');
+const webdavRoutes = require('./webdav');
 
 const SPA_INDEX = path.join(config.APP_DIR, 'client', 'dist', 'index.html');
 
@@ -95,6 +96,9 @@ function createApp() {
     app.use(morgan(logger.morganFormat, { stream: logger.stream, skip: isQuietRequest }));
     app.use(security.securityHeaders());
     app.use(security.refuseCrossSite);
+
+    // Before static files and sessions: WebDAV signs in per request and never sets a cookie.
+    app.use('/dav', webdavRoutes());
 
     // Static assets need no session, so they are served before one is loaded.
     app.use(express.static(path.join(config.APP_DIR, 'public')));

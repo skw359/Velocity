@@ -23,6 +23,7 @@ It runs on Windows and Linux.
 - Preview images, video, audio, PDFs, and code in the browser.
 - Edit text and code files in the browser.
 - Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** lists every link you have made so you can change or remove it.
+- Open your storage as a network drive over WebDAV (Windows Explorer, macOS Finder, rclone, phone apps), signed in with app passwords made in **Settings**. Deleted and replaced files go to the trash there too.
 - Live widgets for storage, bandwidth, and network use.
 - Progress tracking for long operations like large copies.
 
@@ -134,6 +135,7 @@ These are all excluded from git. Back them up if the data matters to you, and ne
 
 - **No HTTPS built in.** The server speaks plain HTTP. If you expose it beyond your own network, put it behind a reverse proxy that provides HTTPS, such as Caddy or nginx, and set `VELOCITY_HOST=127.0.0.1` so only the proxy can reach it. Tailscale is another option. With HTTPS in front, the login cookie is marked Secure and browsers are told to stay on HTTPS.
 - **Passwords** are hashed with bcrypt and must be at least 8 characters. Repeated failed sign-ins from one address are slowed down.
+- **WebDAV** at `/dav/` signs in with app passwords, never the account password, and answers over plain HTTP as well as HTTPS. Over plain HTTP the app password crosses the network unencrypted, so use it that way only on a network you trust. Changing the account password revokes every app password.
 - **Share links** work without a login. Anyone who has a public link can open what it points to, so only send links to people you trust, or give the link a password or an expiry date. Wrong share passwords from one address are slowed down, like sign-ins.
 - **Uploaded web pages don't run.** HTML, SVG and other files a browser could execute are served as downloads, with a policy that blocks scripts, so a shared or uploaded file can't act as the people who open it.
 - **Requests from other sites are refused.** Changes must come from Velocity's own pages, so another website (or another service on the same machine) can't act through a signed-in browser.
@@ -164,6 +166,7 @@ npm --prefix client run lint
 | `server.js` | Entry point: starts the server, handles signals and fatal errors. |
 | `app.js` | Assembles the Express app, the routes, and the search WebSocket. |
 | `routes/` | HTTP routes: sign-in, files, uploads, operations, trash, shares, accounts. |
+| `webdav/` | The WebDAV server at `/dav/` and its app passwords. |
 | `config.js` | Settings from environment variables, and where data lives. |
 | `auth.js`, `session-store.js`, `security.js` | Sessions and login guards, the session database, security headers and cross-site checks. |
 | `paths.js`, `drives.js` | Path safety rules, storage roots and drive access. |
