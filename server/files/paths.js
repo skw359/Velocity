@@ -161,6 +161,19 @@ function uniqueEntryNames(entries) {
   });
 }
 
+// Filesystem bookkeeping never shown in listings or search. The Windows names also
+// appear on NTFS/exFAT volumes mounted on Linux.
+const HIDDEN_SYSTEM_ENTRIES = new Set([
+  '$RECYCLE.BIN',
+  'System Volume Information',
+  'lost+found',
+  '$Recycle.Bin',
+]);
+
+function isHiddenSystemEntry(name) {
+  return name.startsWith('.') || HIDDEN_SYSTEM_ENTRIES.has(name);
+}
+
 module.exports = {
   IS_WINDOWS,
   WINDOWS_RESERVED_FILENAME,
@@ -173,4 +186,5 @@ module.exports = {
   suffixedTransferName,
   findFreeTransferName,
   uniqueEntryNames,
+  isHiddenSystemEntry,
 };

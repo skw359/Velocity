@@ -21,6 +21,7 @@ const bandwidth = require('./stats/bandwidth');
 const media = require('./files/media');
 const dirSize = require('./files/dir-size');
 const trash = require('./files/trash');
+const duplicates = require('./files/duplicates');
 const { attachSearch, ticketRoute: searchTicketRoute } = require('./files/search');
 const { fontAwesome } = require('./fa-cache');
 const { formatBytes } = require('./routes/helpers');
@@ -31,6 +32,7 @@ const uploadRoutes = require('./routes/uploads');
 const { cleanupAbandonedUploads } = uploadRoutes;
 const operationRoutes = require('./routes/operations');
 const trashRoutes = require('./routes/trash');
+const diskUsageRoutes = require('./routes/disk-usage');
 const accountRoutes = require('./routes/account');
 const systemRoutes = require('./routes/system');
 const { shareRoutes, publicShareRoutes } = require('./routes/shares');
@@ -56,7 +58,7 @@ function isQuietRequest(req) {
                       url.includes('/storage') ||
                       url.includes('/drives');
     const isUploadChunk = url.includes('/upload-chunk');
-    const isOpPolling = (req.method === 'GET' && url.includes('/operations')) ||
+    const isOpPolling = (req.method === 'GET' && (url.includes('/operations') || url.includes('/duplicates'))) ||
                         url.includes('/upload-offset') ||
                         url.includes('/heartbeat');
     return isPolling || isUploadChunk || isOpPolling;
@@ -124,6 +126,7 @@ function createApp() {
     api.use(uploadRoutes());
     api.use(operationRoutes());
     api.use(trashRoutes());
+    api.use(diskUsageRoutes());
     api.use(shareRoutes());
     api.use(accountRoutes({ sessionStore }));
     api.post('/search-ticket', searchTicketRoute);
@@ -236,6 +239,7 @@ async function stop(instance) {
     await networkStats.shutdown();
     logger.step('Flushed bandwidth and network counters', 'ok');
 
+    await duplicates.shutdown();
     const { workers } = dirSize.stats();
     await dirSize.shutdown();
     logger.step(`Terminated ${workers} size worker${workers === 1 ? '' : 's'}`, 'ok');

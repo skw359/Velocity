@@ -9,6 +9,7 @@ const userStore = require('../stores/user-store');
 const shareStore = require('../stores/share-store');
 const drives = require('../files/drives');
 const trash = require('../files/trash');
+const duplicates = require('../files/duplicates');
 const auth = require('../auth');
 const appPasswords = require('../webdav/auth');
 
@@ -154,6 +155,7 @@ module.exports = function accountRoutes({ sessionStore }) {
     userStore.remove(target.id);
     sessionStore.destroyUserSessions(target.id);
     appPasswords.revokeAll(target.id);
+    duplicates.forget(target.id);
     if (deleteFiles) {
       for (const dir of [drives.userRootById(target.id), drives.cacheDirById(target.id)]) {
         if (!dir) continue;

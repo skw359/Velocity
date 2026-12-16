@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
-import { useMatch } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 import { AppProvider, useAppContext } from '../context/AppContext';
 import { StatsProvider } from '../context/StatsContext';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -32,7 +32,7 @@ import ShareModal from '../components/modals/ShareModal';
 import ConflictModal from '../components/modals/ConflictModal';
 import SettingsPage from './SettingsPage';
 import TrashPage from './TrashPage';
-import SharesPage from './SharesPage';
+import DiskUsagePage from './DiskUsagePage';
 import '../styles/global.css';
 
 // Deepest folder holding every path, e.g. /A/B and /A/C -> /A.
@@ -43,13 +43,14 @@ function commonFolder(paths) {
   return `/${common.join('/')}`;
 }
 
-const PAGE_TITLES = { settings: 'Settings', trash: 'Trash', shares: 'Shared links' };
+const PAGE_TITLES = { settings: 'Settings', trash: 'Trash', disk: 'Disk usage' };
 
 function DashboardContent({ account }) {
   const isSettingsPage = !!useMatch('/app/settings');
   const isTrashPage = !!useMatch('/app/trash');
-  const isSharesPage = !!useMatch('/app/shares');
-  const routePage = isSettingsPage ? 'settings' : isTrashPage ? 'trash' : isSharesPage ? 'shares' : 'files';
+  const isDiskPage = !!useMatch('/app/disk');
+  const routePage = isSettingsPage ? 'settings' : isTrashPage ? 'trash' : isDiskPage ? 'disk' : 'files';
+  const navigate = useNavigate();
   const { state, dispatch, longOpStart, longOpStop, showOpError } = useAppContext();
   const { loadStorageInfo } = useLoadStorage();
   usePolling();
@@ -59,7 +60,7 @@ function DashboardContent({ account }) {
   const [pageFading, setPageFading] = useState(false);
   const settingsVisible = shownPage === 'settings';
   const trashVisible = shownPage === 'trash';
-  const sharesVisible = shownPage === 'shares';
+  const diskVisible = shownPage === 'disk';
   const filesVisible = shownPage === 'files';
 
   useEffect(() => {
@@ -191,9 +192,12 @@ function DashboardContent({ account }) {
     }
   }, [state.currentPath, state.currentDrive, dispatch]);
 
+  // Bumped whenever files may have changed, so the disk usage page measures again.
+  const [diskRefreshKey, setDiskRefreshKey] = useState(0);
   const refreshOperationsRef = useRef(null);
   const refreshAfterUpload = useCallback(() => {
     loadFiles();
+    setDiskRefreshKey(k => k + 1);
     loadStorageInfo();
     // Operations are only polled every 2s; refresh now so the bar doesn't briefly
     // fall back to the last polled figure after the upload has finished.
@@ -237,8 +241,9 @@ function DashboardContent({ account }) {
     if (state.isSearchMode && searchQuery) performSearch(searchQuery);
     else loadFiles();
     loadStorageInfo();
+    setDiskRefreshKey(k => k + 1);
   }, [state.isSearchMode, searchQuery, performSearch, loadFiles, loadStorageInfo]);
-  const { startOperation, refreshOperations } = useOperations({ onComplete: handleOpComplete });
+  const { startOperation, trackOperation, refreshOperations, clientId } = useOperations({ onComplete: handleOpComplete });
   // refreshAfterUpload is defined before useOperations (it feeds useUpload), so it
   // reaches the refresher through a ref.
   useEffect(() => { refreshOperationsRef.current = refreshOperations; }, [refreshOperations]);
@@ -267,6 +272,12 @@ function DashboardContent({ account }) {
   const navigateToPath = useCallback((path) => {
     dispatch({ type: 'SET_PATH', payload: path });
   }, [dispatch]);
+
+  const showInFiles = useCallback((path, drive) => {
+    if (drive !== state.currentDrive) switchDrive(drive);
+    navigateToPath(path);
+    navigate('/app');
+  }, [state.currentDrive, switchDrive, navigateToPath, navigate]);
 
   const processAndUploadEntries = useCallback(async (items) => {
     if (!items || items.length === 0) return;
@@ -339,6 +350,7 @@ function DashboardContent({ account }) {
       await loadFiles();
     }
     loadStorageInfo();
+    setDiskRefreshKey(k => k + 1);
   }, [state.isSearchMode, searchQuery, performSearch, loadFiles, loadStorageInfo]);
 
   const handleTransferCancel = useCallback(() => {
@@ -519,8 +531,16 @@ function DashboardContent({ account }) {
         <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!trashVisible}>
           <TrashPage active={trashVisible && !pageFading} onChanged={handleOpComplete} />
         </div>
-        <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!sharesVisible}>
-          <SharesPage active={sharesVisible && !pageFading} />
+        <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!diskVisible}>
+          <DiskUsagePage
+            active={diskVisible && !pageFading}
+            account={account}
+            refreshKey={diskRefreshKey}
+            clientId={clientId}
+            onDelete={(name, path, drive) => setDeleteModal({ show: true, name, path, drive, isMass: false })}
+            onOperation={trackOperation}
+            onShowInFiles={showInFiles}
+          />
         </div>
         <div className={`content${pageFading ? ' fading' : ''}`} ref={contentRef} hidden={!filesVisible}>
           <TransferBar onConfirm={handleTransferConfirm} onCancel={handleTransferCancel} />

@@ -43,6 +43,7 @@ const selUserRow = db.prepare(`SELECT * FROM trash_items WHERE id = ? AND user =
 const selUserRows = db.prepare(`SELECT * FROM trash_items WHERE user = ? ORDER BY deletedAt DESC`);
 const selExpired = db.prepare(`SELECT * FROM trash_items WHERE deletedAt < ?`);
 const delRow = db.prepare(`DELETE FROM trash_items WHERE id = ?`);
+const sumSizes = db.prepare(`SELECT COALESCE(SUM(size), 0) AS size FROM trash_items WHERE user = ? AND drive = ?`);
 const setSize = db.prepare(`UPDATE trash_items SET size = ? WHERE id = ?`);
 
 class TrashError extends Error {
@@ -207,6 +208,11 @@ function list(user) {
   return items;
 }
 
+// A trashed folder counts once it has been measured, moments after it moved.
+function usedBy(userId, drive) {
+  return sumSizes.get(userId, drive).size;
+}
+
 function ownRow(user, id) {
   const row = typeof id === 'string' ? selUserRow.get(id, user.id) : null;
   if (!row) throw new TrashError(404, 'That item is no longer in the trash.');
@@ -333,11 +339,13 @@ function stop() {
 }
 
 module.exports = {
+  EXTERNAL_TRASH_NAME,
   TrashError,
   trashRoot,
   moveToTrash,
   has,
   list,
+  usedBy,
   restore,
   purge,
   empty,

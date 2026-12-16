@@ -27,9 +27,9 @@ export default function Header({ onRefresh }) {
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
           </svg>
         </button>
-        <NavLink to="/app/shares" className={({ isActive }) => `icon-btn${isActive ? ' active' : ''}`} title="Shared links" aria-label="Shared links">
+        <NavLink to="/app/disk" className={({ isActive }) => `icon-btn${isActive ? ' active' : ''}`} title="Disk usage" aria-label="Disk usage">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            <path d="M21.21 15.89A10 10 0 1 1 8 2.83M22 12A10 10 0 0 0 12 2v10z" />
           </svg>
         </NavLink>
         <NavLink to="/app/trash" className={({ isActive }) => `icon-btn${isActive ? ' active' : ''}`} title="Trash" aria-label="Trash">

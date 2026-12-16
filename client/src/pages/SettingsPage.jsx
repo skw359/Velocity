@@ -5,6 +5,7 @@ import {
   apiSetAccountStatus, apiSetAccountDrives, apiDeleteAccount,
   apiListAppPasswords, apiCreateAppPassword, apiRevokeAppPassword,
 } from '../api/fetch';
+import SharesPanel from '../components/SharesPanel';
 
 const DRIVE_LABEL = { none: 'No access', ro: 'Read only', rw: 'Read & write' };
 
@@ -24,6 +25,8 @@ export default function SettingsPage({ active, account }) {
   const [pwMsg, setPwMsg] = useState(null); // { ok, text }
 
   const isOwner = !!(account && account.role === 'owner');
+  // null until first opened; after that a closed panel stays mounted, keeping its place.
+  const [sharesOpen, setSharesOpen] = useState(null);
   const [accOpen, setAccOpen] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const [accMsg, setAccMsg] = useState(null); // { ok, text }
@@ -256,6 +259,23 @@ export default function SettingsPage({ active, account }) {
             <span className="toggle-slider"></span>
           </label>
         </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-sharing-heading">
+        <h2 className="settings-section-title" id="settings-sharing-heading">Sharing</h2>
+
+        {settingsRow(
+          'Shared links',
+          'Every link you have made to your files and folders. Removing a link stops it working for everyone who has it.',
+          <button className="modal-button modal-button-cancel" aria-expanded={!!sharesOpen} aria-controls="settings-shares" onClick={() => setSharesOpen(!sharesOpen)}>
+            {sharesOpen ? 'Close' : 'Manage'}
+          </button>,
+        )}
+        {sharesOpen !== null && (
+          <div hidden={!sharesOpen}>
+            <SharesPanel active={active && sharesOpen} />
+          </div>
+        )}
       </section>
 
       <section className="settings-section" aria-labelledby="settings-account-heading">

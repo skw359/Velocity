@@ -105,6 +105,12 @@ export function useOperations({ onComplete } = {}) {
     return () => clearInterval(interval);
   }, [state.activeOperations]);
 
+  const trackOperation = useCallback((rec) => {
+    dismissOpError();
+    trackedRef.current.set(rec.id, rec);
+    dispatch({ type: 'UPSERT_OPERATION', payload: rec });
+  }, [dispatch, dismissOpError]);
+
   // A refusal is shown in the red banner and rethrown with `handled` set, so callers skip their own alert.
   const startOperation = useCallback(async (payload) => {
     const noticeKey = `space-check:${++spaceCheckSeq}`;
@@ -124,11 +130,9 @@ export function useOperations({ onComplete } = {}) {
       clearTimeout(noticeTimer);
       dispatch({ type: 'CLEAR_LOCAL_OP', payload: noticeKey });
     }
-    dismissOpError();
-    trackedRef.current.set(rec.id, rec);
-    dispatch({ type: 'UPSERT_OPERATION', payload: rec });
+    trackOperation(rec);
     return rec;
-  }, [dispatch, showOpError, dismissOpError]);
+  }, [dispatch, showOpError, trackOperation]);
 
-  return { startOperation, refreshOperations, clientId };
+  return { startOperation, trackOperation, refreshOperations, clientId };
 }

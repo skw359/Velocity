@@ -193,7 +193,7 @@ export async function apiListTrash() {
   return res.json();
 }
 
-async function trashResult(res, fallback) {
+async function jsonResult(res, fallback) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || fallback);
   return data;
@@ -202,17 +202,69 @@ async function trashResult(res, fallback) {
 // The restored name differs from the original when that was taken.
 export async function apiRestoreTrashItem(id) {
   const res = await fetchWithAuthCheck(`/api/trash/${encodeURIComponent(id)}/restore`, { method: 'POST' });
-  return trashResult(res, 'Could not restore the item.');
+  return jsonResult(res, 'Could not restore the item.');
 }
 
 export async function apiDeleteTrashItem(id) {
   const res = await fetchWithAuthCheck(`/api/trash/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  return trashResult(res, 'Could not delete the item.');
+  return jsonResult(res, 'Could not delete the item.');
 }
 
 export async function apiEmptyTrash() {
   const res = await fetchWithAuthCheck('/api/trash', { method: 'DELETE' });
-  return trashResult(res, 'Could not empty the trash.');
+  return jsonResult(res, 'Could not empty the trash.');
+}
+
+// Calls onLine for each line as it arrives: the entries, each folder's size, then the totals.
+export async function apiStreamDiskUsage(path, drive, signal, onLine) {
+  const res = await fetchWithAuthCheck(`/api/disk-usage?path=${encodeURIComponent(path)}&drive=${encodeURIComponent(drive)}`, { signal });
+  if (!res.ok) await jsonResult(res, 'Could not measure that folder.');
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = '';
+  let finished = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
+    rest = lines.pop();
+    for (const text of lines) {
+      const line = JSON.parse(text);
+      if (line.type === 'done') finished = true;
+      onLine(line);
+    }
+  }
+  if (!finished) throw new Error('Measuring stopped early. Refresh to try again.');
+}
+
+// The account's current or last scan, or null.
+export async function apiGetDuplicates() {
+  const res = await fetchWithAuthCheck('/api/duplicates');
+  return (await jsonResult(res, 'Could not load the duplicate scan.')).scan;
+}
+
+export async function apiStartDuplicates(drive, minSize) {
+  const res = await fetchWithAuthCheck('/api/duplicates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ drive, minSize }),
+  });
+  return (await jsonResult(res, 'Could not start the scan.')).scan;
+}
+
+export async function apiCancelDuplicates() {
+  const res = await fetchWithAuthCheck('/api/duplicates', { method: 'DELETE' });
+  return jsonResult(res, 'Could not cancel the scan.');
+}
+
+// Returns { operation, skipped }; the files move to the trash as an ordinary delete operation.
+export async function apiCleanDuplicates(scanId, fileIds, clientId) {
+  const res = await fetchWithAuthCheck('/api/duplicates/clean', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanId, fileIds, clientId }),
+  });
+  return jsonResult(res, 'Could not move those files to the trash.');
 }
 
 // Bytes already written for an upload file, for resuming.

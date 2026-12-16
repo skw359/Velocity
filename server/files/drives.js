@@ -8,7 +8,7 @@ const { execFile } = require('child_process');
 const disk = require('./disk-space');
 const config = require('../config');
 const logger = require('../logger');
-const { IS_WINDOWS, isPathInside, resolveInside } = require('./paths');
+const { IS_WINDOWS, isPathInside, resolveInside, isHiddenSystemEntry } = require('./paths');
 
 const CONTENT_DIR = config.CONTENT_DIR;
 
@@ -330,19 +330,6 @@ async function readdirSafe(dir) {
     } catch (e) {
         return [];
     }
-}
-
-// Filesystem bookkeeping never shown in listings or search. The Windows names also
-// appear on NTFS/exFAT volumes mounted on Linux.
-const HIDDEN_SYSTEM_ENTRIES = new Set([
-    '$RECYCLE.BIN',
-    'System Volume Information',
-    'lost+found',
-    '$Recycle.Bin',
-]);
-
-function isHiddenSystemEntry(name) {
-    return name.startsWith('.') || HIDDEN_SYSTEM_ENTRIES.has(name);
 }
 
 function getDriveRoot(driveId, user) {

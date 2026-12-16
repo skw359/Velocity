@@ -18,11 +18,12 @@ It runs on Windows and Linux.
 - Chunked uploads that can resume after an interruption, verified byte for byte.
 - Download files or whole folders as a zip.
 - Create, rename, copy, move, and delete files and folders.
+- See what takes up your disk: a map of folder sizes you can click through, and a finder for duplicate files. Whatever you clean up goes to the trash.
 - A trash: deleted files, and files that a copy, move or upload replaced, can be restored for 30 days.
 - Compress and extract archives.
 - Preview images, video, audio, PDFs, and code in the browser.
 - Edit text and code files in the browser.
-- Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** lists every link you have made so you can change or remove it.
+- Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** in Settings lists every link you have made so you can change or remove it.
 - Open your storage as a network drive over WebDAV (Windows Explorer, macOS Finder, rclone, phone apps), signed in with app passwords made in **Settings**. Deleted and replaced files go to the trash there too.
 - Live widgets for storage, bandwidth, and network use.
 - Progress tracking for long operations like large copies.
@@ -169,9 +170,9 @@ npm --prefix client run lint
 | `server/auth.js`, `server/security.js` | Sessions and login guards, security headers and cross-site checks. |
 | `server/logger.js`, `server/process-guard.js` | Logging, and what happens to an unexpected error. |
 | `server/fa-cache.js` | Serves the icon font from a local copy. |
-| `server/routes/` | HTTP routes: sign-in, files, uploads, operations, trash, shares, accounts. |
+| `server/routes/` | HTTP routes: sign-in, files, uploads, operations, trash, disk usage, shares, accounts. |
 | `server/webdav/` | The WebDAV server at `/dav/` and its app passwords. |
-| `server/files/` | Everything that touches stored files: path safety rules, drives, long operations like copy and move, archive extraction, previews, search, trash, and size and free space checks. |
+| `server/files/` | Everything that touches stored files: path safety rules, drives, long operations like copy and move, archive extraction, previews, search, trash, duplicate scans, and size and free space checks. |
 | `server/stores/` | Data storage: the database, accounts, sessions, share links, and operations. |
 | `server/stats/` | Bandwidth and network statistics. |
 | `tests/` | Server tests (`npm test`). |

@@ -2,9 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiListShares, apiRevokeShare } from '../api/fetch';
 import { formatDate } from '../utils/format';
 import { copyText } from '../utils/clipboard';
-import ShareModal from '../components/modals/ShareModal';
-
-const LINK_ICON = 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71';
+import ShareModal from './modals/ShareModal';
 
 function location(share) {
   if (share.itemNames) {
@@ -19,8 +17,7 @@ function unavailableLabel(share) {
   return share.unavailableReason === 'no_access' ? 'no drive access' : 'item missing';
 }
 
-export default function SharesPage({ active }) {
-  const headingRef = useRef(null);
+export default function SharesPanel({ active }) {
   const copyTimer = useRef(null);
   const [shares, setShares] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -39,8 +36,6 @@ export default function SharesPage({ active }) {
 
   useEffect(() => {
     if (!active) return;
-    headingRef.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0 });
     setMsg(null);
     load();
   }, [active, load]);
@@ -88,18 +83,7 @@ export default function SharesPage({ active }) {
   };
 
   return (
-    <div className="settings-page">
-      <div className="settings-header">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="settings-header-icon" aria-hidden="true">
-          <path d={LINK_ICON} />
-        </svg>
-        <div>
-          <h1 ref={headingRef} tabIndex={-1} className="settings-title">Shared links</h1>
-          <p className="settings-subtitle">Every link you have made to your files and folders. Removing a link stops it working for everyone who has it.</p>
-        </div>
-      </div>
-
-      <section className="settings-section" aria-label="Your share links">
+    <div className="settings-expanded" id="settings-shares">
         {msg && (
           <p className={`settings-message settings-message-${msg.ok ? 'success' : 'error'}`} role="status">{msg.text}</p>
         )}
@@ -151,7 +135,6 @@ export default function SharesPage({ active }) {
             </div>
           </div>
         ))}
-      </section>
 
       <ShareModal
         show={managing.show}

@@ -7,6 +7,16 @@ export function formatBytes(bytes, decimals = 1) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
+export function formatShare(part, total) {
+  const percent = total > 0 ? (part / total) * 100 : 0;
+  if (percent > 0 && percent < 0.1) return '<0.1%';
+  return `${percent.toFixed(percent < 10 ? 1 : 0)}%`;
+}
+
+export function joinPath(folder, name) {
+  return folder === '/' ? `/${name}` : `${folder}/${name}`;
+}
+
 export function formatDate(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
