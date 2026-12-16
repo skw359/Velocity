@@ -179,6 +179,42 @@ describe('crash recovery', () => {
   });
 });
 
+describe('moving within one folder tree', () => {
+  const move = async (destPath, item) => {
+    const { id } = (await client.post('/api/operations', { json: { type: 'move', destPath, items: [item] } })).json();
+    return waitFor(id);
+  };
+
+  test('a folder cannot be moved into itself or a descendant', async () => {
+    fs.mkdirSync(path.join(root, 'tree', 'child'), { recursive: true });
+    for (const destPath of ['/tree', '/tree/child']) {
+      const done = await move(destPath, { name: 'tree', sourcePath: '/' });
+      assert.strictEqual(done.status, 'failed');
+      assert.match(done.error, /into itself/);
+    }
+    assert.ok(fs.existsSync(path.join(root, 'tree', 'child')));
+  });
+
+  for (const conflict of ['replace', undefined]) {
+    test(`an item cannot replace the folder it is in (conflict: ${conflict})`, async () => {
+      fs.mkdirSync(path.join(root, 'nested', 'nested'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'nested', 'sibling.txt'), 'keep me');
+      const done = await move('/', { name: 'nested', sourcePath: '/nested', conflict });
+      assert.strictEqual(done.status, 'failed');
+      assert.match(done.error, /Cannot replace 'nested'/);
+      assert.ok(fs.existsSync(path.join(root, 'nested', 'nested')));
+      assert.strictEqual(fs.readFileSync(path.join(root, 'nested', 'sibling.txt'), 'utf8'), 'keep me');
+    });
+  }
+
+  test('keeping both moves it out beside that folder', async () => {
+    const done = await move('/', { name: 'nested', sourcePath: '/nested', conflict: 'rename' });
+    assert.strictEqual(done.status, 'completed', done.error);
+    assert.ok(fs.existsSync(path.join(root, 'nested-1')));
+    assert.ok(!fs.existsSync(path.join(root, 'nested', 'nested')));
+  });
+});
+
 describe('same-named items from different folders', () => {
   const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 

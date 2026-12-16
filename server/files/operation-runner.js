@@ -124,6 +124,9 @@ async function performTransferItem(args, opts = {}) {
       destFullPath = path.join(destDir, destName);
     } else if (conflict !== 'replace' && strict) {
       throw new OpError(409, 'An item with the same name already exists here.');
+    } else if (mode === 'move' && deps.isPathInside(destFullPath, sourceFullPath)) {
+      // e.g. /a/a to /: setting the old /a aside would take the item being moved with it.
+      throw new OpError(400, `Cannot replace '${name}' with an item inside it.`);
     }
     // 'replace', or non-strict with no decision: the item there is set aside below.
   }

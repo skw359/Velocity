@@ -14,7 +14,7 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 const ITEMS_PER_PAGE = 100;
 
-export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMassDelete, onMassDownload, readOnly }) {
+export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMoveItems, onMassDelete, onMassDownload, readOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
 
   const enqueueItemOp = useCallback((type, name, path, itemType) => {
@@ -113,6 +113,20 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
     return () => document.removeEventListener('keydown', handler, true);
   });
 
+  const isDragging = !!state.dragItems;
+  useEffect(() => {
+    if (!isDragging) return;
+    const end = () => dispatch({ type: 'SET_DRAG_ITEMS', payload: null });
+    // dragend is lost if a refresh removes the dragged row; mouse moves only resume after a drag.
+    const endIfReleased = (e) => { if (e.buttons === 0) end(); };
+    document.addEventListener('dragend', end);
+    document.addEventListener('mousemove', endIfReleased);
+    return () => {
+      document.removeEventListener('dragend', end);
+      document.removeEventListener('mousemove', endIfReleased);
+    };
+  }, [isDragging, dispatch]);
+
   const menuEntries = () => {
     const entries = [];
     const { target } = menu;
@@ -203,8 +217,10 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
               onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
               onCopyTo={handleCopyTo}
               onMoveTo={handleMoveTo}
+              onMoveItems={onMoveItems}
               onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
               onShare={onShare}
+              readOnly={readOnly}
             />
           ))}
         </ul>
@@ -262,8 +278,10 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
               onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
               onCopyTo={handleCopyTo}
               onMoveTo={handleMoveTo}
+              onMoveItems={onMoveItems}
               onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
               onShare={onShare}
+              readOnly={readOnly}
             />
           ))}
         </ul>

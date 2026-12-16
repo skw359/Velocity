@@ -285,6 +285,9 @@ body {
 .breadcrumb-item { cursor: pointer; transition: color 0.2s; }
 .breadcrumb-item:hover { color: #ffffff; }
 .breadcrumb-separator { color: rgba(255, 255, 255, 0.2); padding: 0 6px; }
+/* Easier to hit while dragging; the negative margin keeps the row from shifting. */
+.breadcrumb.dragging .breadcrumb-item { padding: 8px 5px; margin: 0 -5px; border-radius: 6px; }
+.breadcrumb-item.drop-target { background-color: rgba(113, 137, 237, 0.2); box-shadow: inset 0 0 0 1px var(--accent-color); color: var(--text-main); }
 /* Current location, e.g. Settings; not clickable. */
 .breadcrumb-current { color: var(--text-main); opacity: 0.75; cursor: default; }
 
@@ -516,6 +519,14 @@ body[data-theme="light"] .view-toggle button.active { color: #ffffff; }
 .transfer-confirm-btn svg { width: 16px; height: 16px; stroke-width: 2; }
 
 .file-item.selected { background-color: rgba(113, 137, 237, 0.1); border-color: rgba(113, 137, 237, 0.3); }
+.file-item.dragging { opacity: 0.45; }
+.file-item.drop-target, body[data-theme="light"] .file-item.drop-target { background-color: rgba(113, 137, 237, 0.2); border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color); }
+
+/* Off screen: the browser only needs it rendered to capture it as the drag image. */
+.drag-preview { position: fixed; top: -1000px; left: 0; display: flex; align-items: center; gap: 10px; max-width: 280px; padding: 10px 14px; border-radius: 8px; background-color: var(--bg-card); border: 1px solid var(--accent-color); color: var(--text-main); font-size: 13px; font-weight: 500; }
+.drag-preview svg { width: 18px; height: 18px; flex-shrink: 0; stroke: var(--accent-color); }
+.drag-preview span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drag-preview.multiple { box-shadow: 4px 4px 0 -1px var(--bg-card), 4px 4px 0 0 var(--accent-color); }
 .custom-checkbox-label { position: relative; display: inline-block; width: 18px; height: 18px; cursor: pointer; }
 .file-checkbox { opacity: 0; width: 0; height: 0; position: absolute; }
 .custom-checkbox-box { position: absolute; top: 0; left: 0; height: 18px; width: 18px; background-color: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 4px; transition: all 0.2s ease; }

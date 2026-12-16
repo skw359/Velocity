@@ -91,7 +91,7 @@ function DashboardContent({ account }) {
   const [previewModal, setPreviewModal] = useState({ show: false, name: '', path: '' });
   const [shareModal, setShareModal] = useState({ show: false, name: '', type: 'file', path: '', drive: 'internal' });
   const [conflictModal, setConflictModal] = useState({ show: false, conflicts: [], entries: [], existingNames: [], drive: 'internal', path: '/' });
-  const [transferConflict, setTransferConflict] = useState({ show: false, conflicts: [], mode: 'copy', items: [], destPath: '/', destDrive: 'internal', autoDecisions: {} });
+  const [transferConflict, setTransferConflict] = useState({ show: false, conflicts: [], mode: 'copy', items: [], destPath: '/', destDrive: 'internal', fromBar: false, autoDecisions: {} });
 
   const onSearchResult = useCallback((data) => {
     if (isSearchCancelledRef.current) return;
@@ -358,12 +358,11 @@ function DashboardContent({ account }) {
   }, [dispatch]);
 
   // decisions: { [name]: 'replace' | 'skip' | 'rename' }; a name without one has no clash.
-  const runTransfer = useCallback(async (mode, items, destPath, destDrive, decisions = {}) => {
+  const runTransfer = useCallback(async ({ mode, items, destPath, destDrive, fromBar }, decisions = {}) => {
     const toRun = items.filter(item => decisions[item.name] !== 'skip');
-    dispatch({ type: 'CANCEL_TRANSFER' });
+    if (fromBar) dispatch({ type: 'CANCEL_TRANSFER' });
     if (toRun.length === 0) {
-      await loadFiles();
-      loadStorageInfo();
+      handleRefresh();
       return;
     }
 
@@ -379,24 +378,26 @@ function DashboardContent({ account }) {
           conflict: decisions[item.name],
         })),
       });
+      // Most moves are instant renames, so look before the next regular poll.
+      setTimeout(refreshOperations, 300);
     } catch (e) {
       // A refusal (space, drive access) is already shown in the long-op bar's spot.
       if (!e.handled) alert(`Could not start ${mode === 'copy' ? 'copy' : 'move'}: ${e.message}`);
     }
-  }, [dispatch, startOperation, loadFiles, loadStorageInfo]);
+  }, [dispatch, startOperation, refreshOperations, handleRefresh]);
 
-  const handleTransferConfirm = useCallback(async () => {
-    const op = state.transferOp;
-    if (!op || op.items.length === 0) return;
-    const destPath = state.currentPath;
-    const destDrive = state.currentDrive;
-
+  // fromBar: started from the "Copy to" / "Move to" bar, which closes once this is settled.
+  const prepareTransfer = useCallback(async ({ mode, items: requested, destPath, destDrive, fromBar = false }) => {
     // Moving an item into its own folder is a no-op.
-    let items = op.items;
-    if (op.mode === 'move') {
+    let items = requested;
+    if (mode === 'move') {
       items = items.filter(it => !(it.sourceDrive === destDrive && samePath(it.sourcePath, destPath)));
-      if (items.length === 0) { dispatch({ type: 'CANCEL_TRANSFER' }); return; }
+      if (items.length === 0) {
+        if (fromBar) dispatch({ type: 'CANCEL_TRANSFER' });
+        return;
+      }
     }
+    const transfer = { mode, items, destPath, destDrive, fromBar };
 
     let conflicts = [];
     try {
@@ -404,13 +405,13 @@ function DashboardContent({ account }) {
       conflicts = result.conflicts || [];
     } catch (err) {
       console.error('Transfer conflict check failed:', err);
-      showOpError(`${op.mode === 'copy' ? 'Copy' : 'Move'} not started`, 'Could not check this folder for items with the same names. Try again.');
+      showOpError(`${mode === 'copy' ? 'Copy' : 'Move'} not started`, 'Could not check this folder for items with the same names. Try again.');
       return;
     }
 
     // A same-folder copy clashes with itself; treat it as a deliberate duplicate (rename).
     const autoDecisions = {};
-    if (op.mode === 'copy') {
+    if (mode === 'copy') {
       for (const it of items) {
         if (it.sourceDrive === destDrive && samePath(it.sourcePath, destPath)) {
           autoDecisions[it.name] = 'rename';
@@ -420,22 +421,36 @@ function DashboardContent({ account }) {
     const promptable = conflicts.filter(c => !(c.name in autoDecisions));
 
     if (promptable.length === 0) {
-      runTransfer(op.mode, items, destPath, destDrive, autoDecisions);
+      runTransfer(transfer, autoDecisions);
       return;
     }
-    setTransferConflict({ show: true, conflicts: promptable, mode: op.mode, items, destPath, destDrive, autoDecisions });
-  }, [state.transferOp, state.currentPath, state.currentDrive, dispatch, runTransfer, showOpError]);
+    setTransferConflict({ show: true, conflicts: promptable, ...transfer, autoDecisions });
+  }, [dispatch, runTransfer, showOpError]);
+
+  const handleTransferConfirm = useCallback(() => {
+    const op = state.transferOp;
+    if (!op || op.items.length === 0) return;
+    prepareTransfer({ ...op, destPath: state.currentPath, destDrive: state.currentDrive, fromBar: true });
+  }, [state.transferOp, state.currentPath, state.currentDrive, prepareTransfer]);
+
+  const handleItemsDropped = useCallback((items, destPath) => {
+    prepareTransfer({
+      mode: 'move',
+      items: items.map(({ name, path, drive }) => ({ name, sourcePath: path, sourceDrive: drive })),
+      destPath,
+      destDrive: state.currentDrive,
+    });
+  }, [state.currentDrive, prepareTransfer]);
 
   const handleTransferConflictResolve = useCallback((decisions) => {
-    const { mode, items, destPath, destDrive, autoDecisions } = transferConflict;
     setTransferConflict(prev => ({ ...prev, show: false }));
-    runTransfer(mode, items, destPath, destDrive, { ...autoDecisions, ...decisions });
+    runTransfer(transferConflict, { ...transferConflict.autoDecisions, ...decisions });
   }, [transferConflict, runTransfer]);
 
   const handleTransferConflictCancel = useCallback(() => {
     setTransferConflict(prev => ({ ...prev, show: false }));
-    dispatch({ type: 'CANCEL_TRANSFER' });
-  }, [dispatch]);
+    if (transferConflict.fromBar) dispatch({ type: 'CANCEL_TRANSFER' });
+  }, [transferConflict.fromBar, dispatch]);
 
   // Snapshot the selection now; START_TRANSFER clears it.
   const beginMassTransfer = useCallback((mode) => {
@@ -518,6 +533,7 @@ function DashboardContent({ account }) {
         />
         <Breadcrumb
           onNavigate={navigateToPath}
+          onMoveItems={handleItemsDropped}
           isSearchMode={state.isSearchMode}
           searchResultCount={state.searchResultCount}
           searchQuery={searchQuery}
@@ -564,6 +580,7 @@ function DashboardContent({ account }) {
             onRename={(name, path, drive) => setRenameModal({ show: true, name, path, drive })}
             onInfo={(name, path, drive) => setInfoModal({ show: true, name, path, drive })}
             onShare={(name, type, path, drive) => setShareModal({ show: true, name, type, path, drive })}
+            onMoveItems={handleItemsDropped}
             onRefresh={loadFiles}
             onRefreshStorage={loadStorageInfo}
             onMassDelete={openMassDelete}
@@ -630,6 +647,7 @@ function DashboardContent({ account }) {
         conflicts={transferConflict.conflicts}
         onResolve={handleTransferConflictResolve}
         onCancel={handleTransferConflictCancel}
+        cancelLabel={transferConflict.mode === 'copy' ? 'Cancel copy' : 'Cancel move'}
       />
       <GlobalLoader />
     </>

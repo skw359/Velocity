@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { isFileDrag, isItemDrag } from '../utils/itemDrag';
 
 export default function DropZone({ onDrop }) {
   const [active, setActive] = useState(false);
@@ -6,16 +7,24 @@ export default function DropZone({ onDrop }) {
 
   useEffect(() => {
     const handleDragEnter = (e) => {
+      if (!isFileDrag(e)) return;
       e.preventDefault();
       dragCounterRef.current++;
       setActive(true);
     };
-    const handleDragLeave = () => {
+    const handleDragLeave = (e) => {
+      if (!isFileDrag(e)) return;
       dragCounterRef.current--;
       if (dragCounterRef.current === 0) setActive(false);
     };
-    const handleDragOver = (e) => e.preventDefault();
+    const handleDragOver = (e) => {
+      if (isItemDrag(e)) return;
+      e.preventDefault();
+      // A dropped link would otherwise replace the app with the page it points to.
+      if (!isFileDrag(e)) e.dataTransfer.dropEffect = 'none';
+    };
     const handleDrop = (e) => {
+      if (!isFileDrag(e)) return;
       e.preventDefault();
       dragCounterRef.current = 0;
       setActive(false);

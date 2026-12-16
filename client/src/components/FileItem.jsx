@@ -3,6 +3,8 @@ import { useAppContext } from '../context/AppContext';
 import { apiGetSize } from '../api/fetch';
 import { scheduleBackgroundTask } from '../utils/requestQueue';
 import { selectionKey } from '../utils/selection';
+import { childPath, startItemDrag } from '../utils/itemDrag';
+import { useMoveTarget } from '../hooks/useMoveTarget';
 import { formatBytes, formatDate, getFileExtension, imageExtensions, audioExtensions, videoExtensions, movExtensions, pdfExtensions, archiveExtensions, rawImageExtensions } from '../utils/format';
 import FileActions from './FileActions';
 
@@ -51,13 +53,14 @@ function FileTypeIcon({ type }) {
   return <svg {...svgProps} style={{ color: ICON_COLORS[type] || ICON_COLORS.file }}>{paths}</svg>;
 }
 
-export default function FileItem({ item, itemPath, drive, isSearch, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onDownload, onShare }) {
+export default function FileItem({ item, itemPath, drive, isSearch, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, readOnly }) {
   const { state, dispatch } = useAppContext();
   const [actionsOpen, setActionsOpen] = useState(false);
 
   const extension = getFileExtension(item.name);
-  const isSelected = state.selectedItems.has(selectionKey(itemPath, item.name));
-  const apiImagePath = `${itemPath === '/' ? '' : itemPath}/${item.name}`;
+  const rowKey = selectionKey(itemPath, item.name);
+  const isSelected = state.selectedItems.has(rowKey);
+  const apiImagePath = childPath(itemPath, item.name);
 
   // Files arrive with their size; folders (and size-less search hits) are fetched lazily below.
   // The fetched value is tagged with its item so a reused row never shows another item's size.
@@ -124,7 +127,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, index, visib
   if (item.type === 'folder') {
     iconHtml = <FileTypeIcon type="folder" />;
   } else if (isImageThumb) {
-    iconHtml = thumbUrl ? <img src={thumbUrl} alt={item.name} /> : <FileTypeIcon type="image" />;
+    iconHtml = thumbUrl ? <img src={thumbUrl} alt={item.name} draggable={false} /> : <FileTypeIcon type="image" />;
   } else if (audioExtensions.includes(extension)) {
     iconHtml = <FileTypeIcon type="audio" />;
   } else if (rawImageExtensions.includes(extension)) {
@@ -201,12 +204,39 @@ export default function FileItem({ item, itemPath, drive, isSearch, index, visib
     open();
   }, [isGrid, open]);
 
+  const { isDropTarget, dropHandlers } = useMoveTarget(apiImagePath, onMoveItems);
+
+  const handleDragStart = useCallback((e) => {
+    const items = isSelected
+      ? state.selectedItems
+      : new Map([[rowKey, { name: item.name, path: itemPath, drive, type: item.type }]]);
+    startItemDrag(e, Array.from(items.values()));
+    dispatch({ type: 'SET_DRAG_ITEMS', payload: items });
+  }, [isSelected, state.selectedItems, rowKey, item.name, item.type, itemPath, drive, dispatch]);
+
+  const rowClass = [
+    'file-item',
+    isSelected && 'selected',
+    isGrid && 'view-grid',
+    state.dragItems?.has(rowKey) && 'dragging',
+    isDropTarget && 'drop-target',
+  ].filter(Boolean).join(' ');
+
   const handleInfoClick = useCallback(() => onInfo(item.name, itemPath, drive), [item.name, itemPath, drive, onInfo]);
   const handleDeleteClick = useCallback(() => onDelete(item.name, itemPath, drive), [item.name, itemPath, drive, onDelete]);
   const handleRenameClick = useCallback(() => onRename(item.name, itemPath, drive), [item.name, itemPath, drive, onRename]);
 
   return (
-    <li className={`file-item${isSelected ? ' selected' : ''}${state.viewMode === 'grid' ? ' view-grid' : ''}`} data-name={item.name} data-type={item.type} data-path={itemPath} data-drive={drive}>
+    <li
+      className={rowClass}
+      data-name={item.name}
+      data-type={item.type}
+      data-path={itemPath}
+      data-drive={drive}
+      draggable={!readOnly}
+      onDragStart={handleDragStart}
+      {...(item.type === 'folder' && dropHandlers)}
+    >
       <div className="selection-box">
         <label className="custom-checkbox-label" onClick={handleSelectionClick}>
           <input

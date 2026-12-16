@@ -17,7 +17,7 @@ It runs on Windows and Linux.
 - Private storage for each user, plus access to external drives.
 - Chunked uploads that can resume after an interruption, verified byte for byte.
 - Download files or whole folders as a zip.
-- Create, rename, copy, move, and delete files and folders.
+- Create, rename, copy, move, and delete files and folders. Drag items onto a folder, or onto the path at the top, to move them.
 - See what takes up your disk: a map of folder sizes you can click through, and a finder for duplicate files. Whatever you clean up goes to the trash.
 - A trash: deleted files, and files that a copy, move or upload replaced, can be restored for 30 days.
 - Compress and extract archives.

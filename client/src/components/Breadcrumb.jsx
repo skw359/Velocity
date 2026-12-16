@@ -1,6 +1,16 @@
 import { useAppContext } from '../context/AppContext';
+import { useMoveTarget } from '../hooks/useMoveTarget';
 
-export default function Breadcrumb({ onNavigate, isSearchMode, searchResultCount, searchQuery, pageTitle }) {
+function Crumb({ label, path, onNavigate, onMoveItems }) {
+  const { isDropTarget, dropHandlers } = useMoveTarget(path, onMoveItems);
+  return (
+    <span className={`breadcrumb-item${isDropTarget ? ' drop-target' : ''}`} onClick={() => onNavigate(path)} {...dropHandlers}>
+      {label}
+    </span>
+  );
+}
+
+export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, searchResultCount, searchQuery, pageTitle }) {
   const { state } = useAppContext();
 
   // Other pages keep this row; it gives the header its height and divider.
@@ -42,13 +52,11 @@ export default function Breadcrumb({ onNavigate, isSearchMode, searchResultCount
 
   return (
     <div className="navigation-content-header">
-      <div className="breadcrumb">
+      <div className={`breadcrumb${state.dragItems ? ' dragging' : ''}`}>
         {items.map((item, i) => (
           <span key={item.path}>
             {i > 0 && <span className="breadcrumb-separator">/</span>}
-            <span className="breadcrumb-item" onClick={() => onNavigate(item.path)}>
-              {item.label}
-            </span>
+            <Crumb label={item.label} path={item.path} onNavigate={onNavigate} onMoveItems={onMoveItems} />
           </span>
         ))}
       </div>

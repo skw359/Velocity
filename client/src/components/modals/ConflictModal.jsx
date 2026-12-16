@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useModalTransition } from '../../hooks/useModalTransition';
 
-// Upload name conflicts, one at a time; "Do this for all" applies the next choice to the rest.
-export default function ConflictModal({ show, conflicts, onResolve, onCancel }) {
+// Name conflicts of an upload, copy or move, one at a time; "Do this for all" applies the next choice to the rest.
+export default function ConflictModal({ show, conflicts, onResolve, onCancel, cancelLabel = 'Cancel upload' }) {
   const [index, setIndex] = useState(0);
   const [decisions, setDecisions] = useState({});
   const [applyAll, setApplyAll] = useState(false);
@@ -88,7 +88,7 @@ export default function ConflictModal({ show, conflicts, onResolve, onCancel }) 
 
         <div className="conflict-cancel-row">
           <button className="modal-button modal-button-cancel conflict-cancel" onClick={onCancel}>
-            Cancel upload
+            {cancelLabel}
           </button>
         </div>
       </div>

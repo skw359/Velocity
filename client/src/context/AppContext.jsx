@@ -22,6 +22,9 @@ const initialState = {
   // { mode: 'copy' | 'move', items: [{ name, sourcePath, sourceDrive }, ...] }
   transferOp: null,
 
+  // Shaped like selectedItems; null when nothing is being dragged.
+  dragItems: null,
+
   // Live server stats live in StatsContext so their frequent polling doesn't re-render the file list.
 
   globalLoaderVisible: false,
@@ -80,6 +83,8 @@ function reducer(state, action) {
       return { ...state, transferOp: action.payload, selectedItems: new Map() };
     case 'CANCEL_TRANSFER':
       return { ...state, transferOp: null };
+    case 'SET_DRAG_ITEMS':
+      return { ...state, dragItems: action.payload };
     case 'SET_GLOBAL_LOADER':
       return { ...state, globalLoaderVisible: action.payload };
     case 'SET_LOCAL_OP': {
