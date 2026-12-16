@@ -101,6 +101,18 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
     return () => document.removeEventListener('contextmenu', handler);
   });
 
+  useEffect(() => {
+    if (state.selectedItems.size === 0) return;
+    const handler = (e) => {
+      if (e.key !== 'Escape' || !areaRef.current.offsetParent) return;
+      if (menu || document.querySelector('.modal-overlay.show')) return;
+      if (e.target.closest?.('input:not([type="checkbox"]), textarea, [contenteditable="true"]')) return;
+      selectItems([]);
+    };
+    document.addEventListener('keydown', handler, true);
+    return () => document.removeEventListener('keydown', handler, true);
+  });
+
   const menuEntries = () => {
     const entries = [];
     const { target } = menu;
