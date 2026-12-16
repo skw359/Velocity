@@ -28,8 +28,6 @@ class UploadManager {
     this.pending = new Set();
     this.emitTimer = null;
     this.lastEmit = 0;
-    this.targetDrive = 'internal';
-    this.currentPath = '/';
     this.onProgress = onProgress;
     this.onFinish = onFinish;
     this.onStatusMessage = onStatusMessage;
@@ -41,11 +39,9 @@ class UploadManager {
   }
 
   addEntries(entries, driveId, currentPath) {
-    this.targetDrive = driveId;
-    this.currentPath = currentPath;
     entries.forEach(entry => {
       const uniqueId = entry.file.name + entry.path;
-      this.queue.push(entry);
+      this.queue.push({ ...entry, driveId, currentPath });
       // A repeat name+path replaces its row; back out its old contribution to the totals.
       const prev = this.filesMap.get(uniqueId);
       if (prev) {
@@ -112,12 +108,12 @@ class UploadManager {
   }
 
   async uploadFile(entry, generation) {
-    const { file, path: relativePath } = entry;
+    const { file, path: relativePath, driveId, currentPath } = entry;
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
     const uniqueId = file.name + relativePath;
 
     if (file.size === 0) {
-      await this.sendChunk(new Blob([]), file.name, relativePath, 0, 1, this.currentPath, 0, this.targetDrive);
+      await this.sendChunk(new Blob([]), file.name, relativePath, 0, 1, currentPath, 0, driveId);
       this.setFileUploaded(uniqueId, 0); // also retires it from `pending`
       return;
     }
@@ -150,7 +146,7 @@ class UploadManager {
         this.setFileUploaded(uniqueId, start);
         try {
           await this.sendChunk(
-            chunk, file.name, relativePath, chunkIndex, totalChunks, this.currentPath, file.size, this.targetDrive,
+            chunk, file.name, relativePath, chunkIndex, totalChunks, currentPath, file.size, driveId,
             (loaded) => this.setFileUploaded(uniqueId, start + loaded),
           );
           // Progress events count bytes handed to the socket, which can run ahead; settle on the boundary.

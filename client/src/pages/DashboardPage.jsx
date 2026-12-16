@@ -6,6 +6,7 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { usePolling, useLoadStorage } from '../hooks/usePolling';
 import { useOperations } from '../hooks/useOperations';
 import { useUpload, traverseFileTree } from '../hooks/useUpload';
+import { usePasteUpload } from '../hooks/usePasteUpload';
 import { apiListFiles, apiGetDrives, apiCheckConflicts, apiDownloadMultiple } from '../api/fetch';
 import { cancelBackgroundTasks } from '../utils/requestQueue';
 import { saveBlob } from '../utils/download';
@@ -214,6 +215,8 @@ function DashboardContent({ account }) {
 
     isSearchCancelledRef.current = false;
     dispatch({ type: 'SET_SEARCH_MODE', payload: true });
+    dispatch({ type: 'SET_SELECTED_ITEMS', payload: new Map() });
+    dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: -1 });
     dispatch({ type: 'SET_SEARCH_RESULT_COUNT', payload: 0 });
     setSearchResults([]);
 
@@ -307,6 +310,8 @@ function DashboardContent({ account }) {
     }
     setConflictModal({ show: true, conflicts, entries: fileEntries, existingNames, drive, path });
   }, [state.currentDrive, state.currentPath, uploadEntries, showOpError]);
+
+  usePasteUpload(filesVisible, processAndUploadEntries);
 
   const handleConflictResolve = useCallback((decisions) => {
     const { entries, existingNames, drive, path } = conflictModal;
@@ -423,17 +428,17 @@ function DashboardContent({ account }) {
   // Snapshot the selection now; START_TRANSFER clears it.
   const beginMassTransfer = useCallback((mode) => {
     if (state.selectedItems.size === 0) return;
-    const items = Array.from(state.selectedItems, ([name, obj]) => ({
+    const items = Array.from(state.selectedItems.values(), ({ name, path, drive }) => ({
       name,
-      sourcePath: obj.path,
-      sourceDrive: obj.drive,
+      sourcePath: path,
+      sourceDrive: drive,
     }));
     dispatch({ type: 'START_TRANSFER', payload: { mode, items } });
   }, [state.selectedItems, dispatch]);
 
   const handleMassDownload = useCallback(async () => {
     if (state.selectedItems.size === 0) return;
-    const items = Array.from(state.selectedItems, ([name, obj]) => ({ name, path: obj.path, drive: obj.drive }));
+    const items = Array.from(state.selectedItems.values(), ({ name, path, drive }) => ({ name, path, drive }));
     // Named after the folder the items share; search results can span folders.
     const sharedPath = items.every(it => it.path === items[0].path) ? items[0].path : null;
     const zipName = (sharedPath && sharedPath.split('/').filter(p => p).pop()) || 'download';
@@ -450,28 +455,28 @@ function DashboardContent({ account }) {
   }, [state.selectedItems, longOpStart, longOpStop]);
 
   const handleMassInfo = useCallback(() => {
-    const items = Array.from(state.selectedItems, ([name, obj]) => ({ name, path: obj.path, drive: obj.drive }));
+    const items = Array.from(state.selectedItems.values(), ({ name, path, drive }) => ({ name, path, drive }));
     if (items.length > 0) setInfoModal({ show: true, items });
   }, [state.selectedItems]);
 
   const handleMassShare = useCallback(() => {
-    const entries = Array.from(state.selectedItems);
+    const entries = Array.from(state.selectedItems.values());
     if (entries.length === 1) {
-      const [name, obj] = entries[0];
-      setShareModal({ show: true, name, type: obj.type, path: obj.path, drive: obj.drive });
+      const { name, type, path, drive } = entries[0];
+      setShareModal({ show: true, name, type, path, drive });
     } else if (entries.length > 1) {
-      setShareModal({ show: true, items: entries.map(([name, obj]) => ({ name, path: obj.path, drive: obj.drive })) });
+      setShareModal({ show: true, items: entries.map(({ name, path, drive }) => ({ name, path, drive })) });
     }
   }, [state.selectedItems]);
 
   // One operation over the selected items `applies` keeps. Most types process each item in its
   // own folder; a multi-item compress writes its one archive to destPath, the folder they share.
   const runSelectionOp = useCallback(async (type, applies = () => true) => {
-    const items = Array.from(state.selectedItems, ([name, obj]) => ({
+    const items = Array.from(state.selectedItems.values(), ({ name, path, drive, type }) => ({
       name,
-      sourcePath: obj.path,
-      sourceDrive: obj.drive,
-      itemType: obj.type,
+      sourcePath: path,
+      sourceDrive: drive,
+      itemType: type,
     })).filter(applies);
     if (items.length === 0) return;
     const destPath = commonFolder(items.map(it => it.sourcePath));
@@ -482,6 +487,10 @@ function DashboardContent({ account }) {
       if (!e.handled) alert(e.message); // handled: shown in the long-op bar's spot
     }
   }, [state.selectedItems, startOperation, dispatch]);
+
+  const openMassDelete = () => setDeleteModal({ show: true, name: '', path: '', drive: '', isMass: true });
+  // Only external drives can be read-only; the server enforces it either way.
+  const readOnly = state.currentDrive !== 'internal' && account?.externalDrives === 'ro';
 
   return (
     <>
@@ -516,7 +525,7 @@ function DashboardContent({ account }) {
         <div className={`content${pageFading ? ' fading' : ''}`} ref={contentRef} hidden={!filesVisible}>
           <TransferBar onConfirm={handleTransferConfirm} onCancel={handleTransferCancel} />
           <UtilityBar
-            onMassDelete={() => setDeleteModal({ show: true, name: '', path: '', drive: '', isMass: true })}
+            onMassDelete={openMassDelete}
             onMassShare={handleMassShare}
             onMassDownload={handleMassDownload}
             onMassInfo={handleMassInfo}
@@ -537,6 +546,9 @@ function DashboardContent({ account }) {
             onShare={(name, type, path, drive) => setShareModal({ show: true, name, type, path, drive })}
             onRefresh={loadFiles}
             onRefreshStorage={loadStorageInfo}
+            onMassDelete={openMassDelete}
+            onMassDownload={handleMassDownload}
+            readOnly={readOnly}
           />
         </div>
         {filesVisible && <FloatingActions

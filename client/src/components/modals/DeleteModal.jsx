@@ -10,7 +10,7 @@ export default function DeleteModal({ show, name, path, drive, isMass, selectedI
 
   const handleDelete = async () => {
     const items = isMass
-      ? Array.from(selectedItems, ([n, obj]) => ({ name: n, sourcePath: obj.path, sourceDrive: obj.drive }))
+      ? Array.from(selectedItems.values(), (it) => ({ name: it.name, sourcePath: it.path, sourceDrive: it.drive }))
       : [{ name, sourcePath: path, sourceDrive: drive }];
 
     if (items.length === 0) return;

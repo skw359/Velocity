@@ -388,6 +388,20 @@ function idle(ms) {
   });
 }
 
+// Ids of copy/move items named like an earlier item of the same op, as when two folders'
+// notes.txt are picked from search results. All items are looked at, so a resume agrees.
+function repeatedNames(op) {
+  const repeats = new Set();
+  if (op.type !== 'copy' && op.type !== 'move') return repeats;
+  const seen = new Set();
+  for (const { id, name } of op.items) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) repeats.add(id);
+    else seen.add(key);
+  }
+  return repeats;
+}
+
 async function processOp(op) {
   try {
     const fresh = store.get(op.id);
@@ -410,9 +424,15 @@ async function processOp(op) {
     // Each queue entry is a group of items that succeed or fail together: one item normally,
     // or every item of a multi-item compress, which all go into one archive.
     const combined = fresh.type === 'compress' && fresh.items.length > 1;
-    const queue = combined ? (pending.length ? [pending] : []) : pending.map((item) => [item]);
+    // Repeated names run one at a time after the rest and keep both, never replacing: side by
+    // side they would overwrite each other in the destination.
+    const repeats = repeatedNames(fresh);
+    const later = pending.filter((it) => repeats.has(it.id)).map((it) => [{ ...it, conflict: 'rename' }]);
+    const queue = combined
+      ? (pending.length ? [pending] : [])
+      : pending.filter((it) => !repeats.has(it.id)).map((item) => [item]);
 
-    const worker = async () => {
+    const worker = async (queue) => {
       while (queue.length) {
         if (stopped || store.isCanceled(op.id)) return;
         const group = queue.shift();
@@ -432,7 +452,8 @@ async function processOp(op) {
     };
 
     const poolSize = Math.min(CONCURRENCY, pending.length || 1);
-    await Promise.all(Array.from({ length: poolSize }, worker));
+    await Promise.all(Array.from({ length: poolSize }, () => worker(queue)));
+    await worker(later);
 
     if (stopped) return;                                   // shutdown mid-op -> resume next boot
     if (store.isCanceled(op.id)) { store.finalize(op.id, 'canceled'); return; }

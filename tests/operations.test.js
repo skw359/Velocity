@@ -179,6 +179,53 @@ describe('crash recovery', () => {
   });
 });
 
+describe('same-named items from different folders', () => {
+  const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+
+  // e.g. two notes.txt picked from search results
+  function twoNotes(prefix, fields = {}) {
+    return ['work', 'personal'].map((who) => {
+      fs.mkdirSync(path.join(root, prefix, who), { recursive: true });
+      fs.writeFileSync(path.join(root, prefix, who, 'notes.txt'), who);
+      return { name: 'notes.txt', sourcePath: `/${prefix}/${who}`, sourceDrive: 'internal', ...fields };
+    });
+  }
+
+  for (const type of ['move', 'copy']) {
+    test(`a ${type} into one folder keeps both`, async () => {
+      const items = twoNotes(`same-${type}`);
+      fs.mkdirSync(path.join(root, `same-${type}`, 'dest'));
+      const { id } = (await client.post('/api/operations', { json: { type, destPath: `/same-${type}/dest`, items } })).json();
+      assert.strictEqual((await waitFor(id)).status, 'completed');
+      assert.strictEqual(read(`same-${type}`, 'dest', 'notes.txt'), 'work');
+      assert.strictEqual(read(`same-${type}`, 'dest', 'notes-1.txt'), 'personal');
+    });
+  }
+
+  test('Replace applies to what was already there, not to the other incoming item', async () => {
+    const items = twoNotes('same-replace', { conflict: 'replace' });
+    fs.mkdirSync(path.join(root, 'same-replace', 'dest'));
+    fs.writeFileSync(path.join(root, 'same-replace', 'dest', 'notes.txt'), 'old');
+    const { id } = (await client.post('/api/operations', { json: { type: 'move', destPath: '/same-replace/dest', items } })).json();
+    assert.strictEqual((await waitFor(id)).status, 'completed');
+    assert.strictEqual(read('same-replace', 'dest', 'notes.txt'), 'work');
+    assert.strictEqual(read('same-replace', 'dest', 'notes-1.txt'), 'personal');
+  });
+
+  test('a resumed operation still keeps both', async () => {
+    const items = twoNotes('same-resume');
+    const dest = path.join(root, 'same-resume', 'dest');
+    fs.mkdirSync(dest);
+    // As left by a crash after the first item had moved.
+    fs.renameSync(path.join(root, 'same-resume', 'work', 'notes.txt'), path.join(dest, 'notes.txt'));
+    const op = store.create({ user: user.id, type: 'move', destDrive: 'internal', destPath: '/same-resume/dest' }, items);
+    store.itemDone(op.id, op.items[0].id);
+    assert.strictEqual((await waitFor(op.id)).status, 'completed');
+    assert.strictEqual(read('same-resume', 'dest', 'notes.txt'), 'work');
+    assert.strictEqual(read('same-resume', 'dest', 'notes-1.txt'), 'personal');
+  });
+});
+
 describe('space reservations', () => {
   after(useRealFreeSpace);
 

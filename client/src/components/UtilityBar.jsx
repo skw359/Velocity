@@ -10,7 +10,7 @@ export default function UtilityBar({ onMassDelete, onMassShare, onMassDownload, 
 
   // Extract applies to the selected archives. Compress bundles several items (archives included)
   // into one archive, but like the single-item menu isn't offered for a lone archive.
-  const selected = Array.from(state.selectedItems, ([name, obj]) => isArchiveItem(name, obj.type));
+  const selected = Array.from(state.selectedItems.values(), ({ name, type }) => isArchiveItem(name, type));
   const hasArchives = selected.some(Boolean);
   const canCompress = count > 1 || selected.some(isArchive => !isArchive);
 

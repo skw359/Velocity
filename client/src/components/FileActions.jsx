@@ -11,7 +11,11 @@ export default function FileActions({ type, extension, open, onToggle, onClose, 
       if (containerRef.current && !containerRef.current.contains(e.target)) onClose();
     };
     document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
+    document.addEventListener('contextmenu', handler);
+    return () => {
+      document.removeEventListener('click', handler);
+      document.removeEventListener('contextmenu', handler);
+    };
   }, [open, onClose]);
 
   return (

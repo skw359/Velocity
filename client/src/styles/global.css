@@ -390,6 +390,7 @@ body[data-theme="light"] .view-toggle button.active { color: #ffffff; }
 
 .actions-menu { position: absolute; top: 45px; right: 0; background-color: var(--bg-card); border-radius: 8px; padding: 6px; box-shadow: var(--shadow-card); border: 1px solid var(--input-border); z-index: 10; min-width: 150px; display: none; }
 .actions-menu.show { display: block; }
+.actions-menu.context-menu { position: fixed; right: auto; z-index: 1500; min-width: 180px; user-select: none; }
 .actions-menu-item { gap: 10px; padding: 10px 12px; font-size: 13px; }
 .actions-menu-item-danger { color: #f87171; }
 .actions-menu-item-danger svg { stroke: #f87171; }

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { apiGetSize } from '../api/fetch';
 import { scheduleBackgroundTask } from '../utils/requestQueue';
+import { selectionKey } from '../utils/selection';
 import { formatBytes, formatDate, getFileExtension, imageExtensions, audioExtensions, videoExtensions, movExtensions, pdfExtensions, archiveExtensions, rawImageExtensions } from '../utils/format';
 import FileActions from './FileActions';
 
@@ -55,7 +56,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, index, visib
   const [actionsOpen, setActionsOpen] = useState(false);
 
   const extension = getFileExtension(item.name);
-  const isSelected = state.selectedItems.has(item.name);
+  const isSelected = state.selectedItems.has(selectionKey(itemPath, item.name));
   const apiImagePath = `${itemPath === '/' ? '' : itemPath}/${item.name}`;
 
   // Files arrive with their size; folders (and size-less search hits) are fetched lazily below.
@@ -151,18 +152,20 @@ export default function FileItem({ item, itemPath, drive, isSearch, index, visib
         const rangeItem = visibleItems[i];
         if (rangeItem) {
           const rangePath = isSearch ? rangeItem.path : itemPath;
+          const key = selectionKey(rangePath, rangeItem.name);
           if (isChecking) {
-            newSelected.set(rangeItem.name, { path: rangePath, drive, type: rangeItem.type });
+            newSelected.set(key, { name: rangeItem.name, path: rangePath, drive, type: rangeItem.type });
           } else {
-            newSelected.delete(rangeItem.name);
+            newSelected.delete(key);
           }
         }
       }
     } else {
+      const key = selectionKey(itemPath, item.name);
       if (isChecking) {
-        newSelected.set(item.name, { path: itemPath, drive, type: item.type });
+        newSelected.set(key, { name: item.name, path: itemPath, drive, type: item.type });
       } else {
-        newSelected.delete(item.name);
+        newSelected.delete(key);
       }
     }
 

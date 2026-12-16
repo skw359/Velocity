@@ -1,9 +1,11 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { fetchWithAuthCheck } from '../api/fetch';
 import { saveBlob } from '../utils/download';
 import { getFileExtension, getFileCategory } from '../utils/format';
+import { selectionKey } from '../utils/selection';
 import FileItem from './FileItem';
+import FileContextMenu from './FileContextMenu';
 import FileListHeader from './FileListHeader';
 
 // One shared collator: localeCompare with options builds a new Intl.Collator per comparison,
@@ -12,7 +14,7 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 const ITEMS_PER_PAGE = 100;
 
-export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare }) {
+export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMassDelete, onMassDownload, readOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
 
   const enqueueItemOp = useCallback((type, name, path, itemType) => {
@@ -60,117 +62,199 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
 
   const listClass = `file-list${state.viewMode === 'grid' ? ' view-grid' : ''}`;
 
-  if (state.isSearchMode) {
-    const filteredResults = searchResults.filter(matchesType);
-    if (filteredResults.length === 0) {
+  // Everything the list holds under the current filter, including pages not rendered yet.
+  const listedItems = state.isSearchMode ? searchResults.filter(matchesType) : sortedData;
+
+  const [menu, setMenu] = useState(null); // { x, y, target } where target is null on empty space
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  const openMenu = (e) => {
+    const row = e.target.closest('.file-item');
+    if (!row && listedItems.length === 0) return; // nothing to offer: leave the browser's menu
+    e.preventDefault();
+    const target = row
+      ? { name: row.dataset.name, type: row.dataset.type, path: row.dataset.path, drive: row.dataset.drive }
+      : null;
+    setMenu({ x: e.clientX, y: e.clientY, target });
+  };
+
+  const pathOf = (item) => (state.isSearchMode ? item.path : state.currentPath);
+
+  const selectItems = (items) => {
+    const selected = new Map(items.map(item => [
+      selectionKey(pathOf(item), item.name),
+      { name: item.name, path: pathOf(item), drive: state.currentDrive, type: item.type },
+    ]));
+    dispatch({ type: 'SET_SELECTED_ITEMS', payload: selected });
+    dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: -1 });
+  };
+
+  const areaRef = useRef(null);
+  // The list only spans its rows, so the page's blank space around it is listened to as well.
+  useEffect(() => {
+    const handler = (e) => {
+      const area = areaRef.current;
+      if (!area.offsetParent) return; // another page is showing
+      if (area.contains(e.target) || e.target.matches('body, .main-container, .content')) openMenu(e);
+    };
+    document.addEventListener('contextmenu', handler);
+    return () => document.removeEventListener('contextmenu', handler);
+  });
+
+  const menuEntries = () => {
+    const entries = [];
+    const { target } = menu;
+    if (target) {
+      const { name, type, path, drive } = target;
+      // Right-clicking inside a multi-selection acts on all of it, otherwise only on that row.
+      const count = state.selectedItems.size;
+      const isMass = count > 1 && state.selectedItems.has(selectionKey(path, name));
+      const suffix = isMass ? ` ${count} items` : '';
+      entries.push({
+        icon: 'download',
+        label: `Download${suffix}`,
+        onSelect: isMass ? onMassDownload : () => downloadItem(name, type, path, drive, longOpStart, longOpStop),
+      });
+      if (!readOnly) {
+        if (!isMass) entries.push({ icon: 'rename', label: 'Rename', onSelect: () => onRename(name, path, drive) });
+        entries.push({
+          icon: 'delete',
+          label: `Delete${suffix}`,
+          danger: true,
+          onSelect: isMass ? onMassDelete : () => onDelete(name, path, drive),
+        });
+      }
+    }
+    if (listedItems.length > 0) {
+      const allSelected = listedItems.every(item => state.selectedItems.has(selectionKey(pathOf(item), item.name)));
+      entries.push({
+        icon: 'selectAll',
+        label: allSelected ? 'Deselect all' : 'Select all',
+        onSelect: () => selectItems(allSelected ? [] : listedItems),
+      });
+    }
+    return entries;
+  };
+
+  const renderList = () => {
+    if (state.isSearchMode) {
+      if (listedItems.length === 0) {
+        return (
+          <>
+            <ul className="file-list" id="file-list">
+              <div className="empty-state">
+                <h3>No results found</h3>
+                <p>{state.typeFilter === 'all' ? 'Try a different search term.' : 'No results match this type filter.'}</p>
+              </div>
+            </ul>
+          </>
+        );
+      }
+      return (
+        <>
+        <FileListHeader />
+        <ul className={listClass} id="file-list">
+          {listedItems.map((item, i) => (
+            <FileItem
+              key={`${item.name}-${item.path}-${i}`}
+              item={item}
+              itemPath={item.path}
+              drive={state.currentDrive}
+              isSearch={true}
+              index={i}
+              visibleItems={listedItems}
+              onNavigateFolder={onNavigateFolder}
+              onPreview={onPreview}
+              onDelete={onDelete}
+              onRename={onRename}
+              onInfo={onInfo}
+              onExtract={(name, path) => enqueueItemOp('extract', name, path)}
+              onCompress={(name, type, path) => enqueueItemOp('compress', name, path, type)}
+              onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
+              onCopyTo={handleCopyTo}
+              onMoveTo={handleMoveTo}
+              onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
+              onShare={onShare}
+            />
+          ))}
+        </ul>
+        </>
+      );
+    }
+
+    if (!state.fileData || state.fileData.length === 0) {
       return (
         <>
           <ul className="file-list" id="file-list">
             <div className="empty-state">
-              <h3>No results found</h3>
-              <p>{state.typeFilter === 'all' ? 'Try a different search term.' : 'No results match this type filter.'}</p>
+              <h3>No files or folders yet</h3>
+              <p>Click the + button or drag and drop to add content</p>
             </div>
           </ul>
         </>
       );
     }
-    return (
-      <>
-      <FileListHeader />
-      <ul className={listClass} id="file-list">
-        {filteredResults.map((item, i) => (
-          <FileItem
-            key={`${item.name}-${item.path}-${i}`}
-            item={item}
-            itemPath={item.path}
-            drive={state.currentDrive}
-            isSearch={true}
-            index={i}
-            visibleItems={filteredResults}
-            onNavigateFolder={onNavigateFolder}
-            onPreview={onPreview}
-            onDelete={onDelete}
-            onRename={onRename}
-            onInfo={onInfo}
-            onExtract={(name, path) => enqueueItemOp('extract', name, path)}
-            onCompress={(name, type, path) => enqueueItemOp('compress', name, path, type)}
-            onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
-            onCopyTo={handleCopyTo}
-            onMoveTo={handleMoveTo}
-            onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
-            onShare={onShare}
-          />
-        ))}
-      </ul>
-      </>
-    );
-  }
 
-  if (!state.fileData || state.fileData.length === 0) {
-    return (
-      <>
+    if (sortedData.length === 0) {
+      return (
         <ul className="file-list" id="file-list">
           <div className="empty-state">
-            <h3>No files or folders yet</h3>
-            <p>Click the + button or drag and drop to add content</p>
+            <h3>Nothing to show</h3>
+            <p>No items in this folder match the selected type.</p>
           </div>
         </ul>
+      );
+    }
+
+    const visibleData = sortedData.slice(0, state.currentPage * ITEMS_PER_PAGE);
+    const hasMore = sortedData.length > state.currentPage * ITEMS_PER_PAGE;
+
+    return (
+      <>
+        <FileListHeader />
+        <ul className={listClass} id="file-list">
+          {visibleData.map((item, i) => (
+            <FileItem
+              key={`${item.name}-${i}`}
+              item={item}
+              itemPath={state.currentPath}
+              drive={state.currentDrive}
+              isSearch={false}
+              index={i}
+              visibleItems={visibleData}
+              onNavigateFolder={onNavigateFolder}
+              onPreview={onPreview}
+              onDelete={onDelete}
+              onRename={onRename}
+              onInfo={onInfo}
+              onExtract={(name, path) => enqueueItemOp('extract', name, path)}
+              onCompress={(name, type, path) => enqueueItemOp('compress', name, path, type)}
+              onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
+              onCopyTo={handleCopyTo}
+              onMoveTo={handleMoveTo}
+              onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
+              onShare={onShare}
+            />
+          ))}
+        </ul>
+        <div id="load-more-container" style={{ display: hasMore ? 'flex' : 'none' }}>
+          <button
+            id="load-more-btn"
+            className="modal-button modal-button-delete"
+            onClick={() => dispatch({ type: 'SET_PAGE', payload: state.currentPage + 1 })}
+          >
+            Load More
+          </button>
+        </div>
       </>
     );
-  }
-
-  if (sortedData.length === 0) {
-    return (
-      <ul className="file-list" id="file-list">
-        <div className="empty-state">
-          <h3>Nothing to show</h3>
-          <p>No items in this folder match the selected type.</p>
-        </div>
-      </ul>
-    );
-  }
-
-  const visibleData = sortedData.slice(0, state.currentPage * ITEMS_PER_PAGE);
-  const hasMore = sortedData.length > state.currentPage * ITEMS_PER_PAGE;
+  };
 
   return (
-    <>
-      <FileListHeader />
-      <ul className={listClass} id="file-list">
-        {visibleData.map((item, i) => (
-          <FileItem
-            key={`${item.name}-${i}`}
-            item={item}
-            itemPath={state.currentPath}
-            drive={state.currentDrive}
-            isSearch={false}
-            index={i}
-            visibleItems={visibleData}
-            onNavigateFolder={onNavigateFolder}
-            onPreview={onPreview}
-            onDelete={onDelete}
-            onRename={onRename}
-            onInfo={onInfo}
-            onExtract={(name, path) => enqueueItemOp('extract', name, path)}
-            onCompress={(name, type, path) => enqueueItemOp('compress', name, path, type)}
-            onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
-            onCopyTo={handleCopyTo}
-            onMoveTo={handleMoveTo}
-            onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
-            onShare={onShare}
-          />
-        ))}
-      </ul>
-      <div id="load-more-container" style={{ display: hasMore ? 'flex' : 'none' }}>
-        <button
-          id="load-more-btn"
-          className="modal-button modal-button-delete"
-          onClick={() => dispatch({ type: 'SET_PAGE', payload: state.currentPage + 1 })}
-        >
-          Load More
-        </button>
-      </div>
-    </>
+    <div ref={areaRef}>
+      {renderList()}
+      {menu && <FileContextMenu x={menu.x} y={menu.y} entries={menuEntries()} onClose={closeMenu} />}
+    </div>
   );
 }
 
