@@ -212,6 +212,24 @@ describe('same-named items from different folders', () => {
     assert.strictEqual(read('same-replace', 'dest', 'notes-1.txt'), 'personal');
   });
 
+  for (const type of ['move', 'copy']) {
+    test(`Keep both on a ${type} never picks the name of another item on its way in`, async () => {
+      const base = path.join(root, `suffix-${type}`);
+      for (const dir of ['x', 'y', 'dest']) fs.mkdirSync(path.join(base, dir), { recursive: true });
+      fs.writeFileSync(path.join(base, 'x', 'a.txt'), 'first');
+      fs.writeFileSync(path.join(base, 'y', 'a-1.txt'), 'second');
+      fs.writeFileSync(path.join(base, 'dest', 'a.txt'), 'old');
+      const items = [
+        { name: 'a.txt', sourcePath: `/suffix-${type}/x`, conflict: 'rename' },
+        { name: 'a-1.txt', sourcePath: `/suffix-${type}/y` },
+      ];
+      const { id } = (await client.post('/api/operations', { json: { type, destPath: `/suffix-${type}/dest`, items } })).json();
+      assert.strictEqual((await waitFor(id)).status, 'completed');
+      const dest = Object.fromEntries(fs.readdirSync(path.join(base, 'dest')).map((n) => [n, read(`suffix-${type}`, 'dest', n)]));
+      assert.deepStrictEqual(dest, { 'a.txt': 'old', 'a-1.txt': 'second', 'a-2.txt': 'first' });
+    });
+  }
+
   test('a resumed operation still keeps both', async () => {
     const items = twoNotes('same-resume');
     const dest = path.join(root, 'same-resume', 'dest');

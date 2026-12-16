@@ -75,7 +75,8 @@ function requireNewName(name, what) {
 
 // opts.fixedName pins the resolved target name across resumes; opts.onName(name) pins it
 // before anything is written; opts.key lets a resumed attempt recognize its first attempt's
-// work; opts.strictConflict reproduces the endpoint's 409 behavior.
+// work; opts.strictConflict reproduces the endpoint's 409 behavior; opts.taken holds names
+// a "keep both" rename must leave alone.
 async function performTransferItem(args, opts = {}) {
   const { userId, name, sourcePath = '/', sourceDrive = 'internal', destPath = '/', destDrive = 'internal', mode, conflict } = args;
   const strict = !!opts.strictConflict;
@@ -119,7 +120,7 @@ async function performTransferItem(args, opts = {}) {
   if (!opts.fixedName && fs.existsSync(destFullPath)) {
     const ontoItself = path.resolve(destFullPath) === path.resolve(sourceFullPath);
     if (conflict === 'rename' || (conflict === 'replace' && ontoItself)) {
-      destName = deps.findFreeTransferName(destDir, name, sourceStats.isDirectory());
+      destName = deps.findFreeTransferName(destDir, name, sourceStats.isDirectory(), opts.taken);
       destFullPath = path.join(destDir, destName);
     } else if (conflict !== 'replace' && strict) {
       throw new OpError(409, 'An item with the same name already exists here.');
@@ -339,7 +340,7 @@ async function performCreateFile({ userId, filename, path: currentPath = '/', dr
   changed(fullPath);
 }
 
-async function performItem(op, item) {
+async function performItem(op, item, taken) {
   switch (op.type) {
     case 'copy':
     case 'move': {
@@ -348,6 +349,7 @@ async function performItem(op, item) {
         {
           fixedName: item.targetName || undefined,
           key: `${op.id}:${item.id}`,
+          taken,
           onName: (destName) => { if (!item.targetName) store.setItemTarget(op.id, item.id, destName); },
         },
       );
@@ -388,18 +390,20 @@ function idle(ms) {
   });
 }
 
-// Ids of copy/move items named like an earlier item of the same op, as when two folders'
-// notes.txt are picked from search results. All items are looked at, so a resume agrees.
-function repeatedNames(op) {
+// For copy/move: the lower-cased names the op's items arrive under, and the ids of items named
+// like an earlier one, as when two folders' notes.txt are picked from search results. All items
+// are looked at, so a resume agrees.
+function arrivingNames(op) {
+  const names = new Set();
   const repeats = new Set();
-  if (op.type !== 'copy' && op.type !== 'move') return repeats;
-  const seen = new Set();
-  for (const { id, name } of op.items) {
-    const key = name.toLowerCase();
-    if (seen.has(key)) repeats.add(id);
-    else seen.add(key);
+  if (op.type === 'copy' || op.type === 'move') {
+    for (const { id, name } of op.items) {
+      const key = name.toLowerCase();
+      if (names.has(key)) repeats.add(id);
+      else names.add(key);
+    }
   }
-  return repeats;
+  return { names, repeats };
 }
 
 async function processOp(op) {
@@ -426,7 +430,7 @@ async function processOp(op) {
     const combined = fresh.type === 'compress' && fresh.items.length > 1;
     // Repeated names run one at a time after the rest and keep both, never replacing: side by
     // side they would overwrite each other in the destination.
-    const repeats = repeatedNames(fresh);
+    const { names, repeats } = arrivingNames(fresh);
     const later = pending.filter((it) => repeats.has(it.id)).map((it) => [{ ...it, conflict: 'rename' }]);
     const queue = combined
       ? (pending.length ? [pending] : [])
@@ -438,7 +442,7 @@ async function processOp(op) {
         const group = queue.shift();
         group.forEach((item) => store.markItem(op.id, item.id, 'running', null));
         try {
-          await (combined ? performCompressMany(fresh) : performItem(fresh, group[0]));
+          await (combined ? performCompressMany(fresh) : performItem(fresh, group[0], names));
           group.forEach((item) => store.itemDone(op.id, item.id));
         } catch (e) {
           // Same shape as guardStart's refusal, which the client shows as a storage banner.

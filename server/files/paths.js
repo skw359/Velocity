@@ -136,10 +136,11 @@ function suffixedTransferName(name, isDirectory, n) {
   return `${base}-${n}${ext}`;
 }
 
-function findFreeTransferName(destDir, name, isDirectory) {
+// `taken`: lower-cased names that are spoken for though nothing may be there yet.
+function findFreeTransferName(destDir, name, isDirectory, taken) {
   let n = 1;
   let candidate = suffixedTransferName(name, isDirectory, n);
-  while (fs.existsSync(path.join(destDir, candidate))) {
+  while (taken?.has(candidate.toLowerCase()) || fs.existsSync(path.join(destDir, candidate))) {
     n += 1;
     candidate = suffixedTransferName(name, isDirectory, n);
   }
