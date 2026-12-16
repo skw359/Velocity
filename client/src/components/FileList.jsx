@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { fetchWithAuthCheck } from '../api/fetch';
 import { saveBlob } from '../utils/download';
-import { getFileExtension, getFileCategory } from '../utils/format';
+import { getFileExtension, getFileCategory, isArchiveItem } from '../utils/format';
 import { selectionKey } from '../utils/selection';
 import FileItem from './FileItem';
 import FileContextMenu from './FileContextMenu';
@@ -122,13 +122,31 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
       const count = state.selectedItems.size;
       const isMass = count > 1 && state.selectedItems.has(selectionKey(path, name));
       const suffix = isMass ? ` ${count} items` : '';
+      if (!isMass) entries.push({ icon: 'share', label: 'Share', onSelect: () => onShare(name, type, path, drive) });
       entries.push({
         icon: 'download',
         label: `Download${suffix}`,
         onSelect: isMass ? onMassDownload : () => downloadItem(name, type, path, drive, longOpStart, longOpStop),
       });
+      if (!isMass) {
+        entries.push({ icon: 'info', label: 'Info', onSelect: () => onInfo(name, path, drive) });
+        if (!readOnly) {
+          entries.push(
+            isArchiveItem(name, type)
+              ? { icon: 'extract', label: 'Extract', onSelect: () => enqueueItemOp('extract', name, path) }
+              : { icon: 'compress', label: 'Compress', onSelect: () => enqueueItemOp('compress', name, path, type) },
+            { icon: 'duplicate', label: 'Create Copy', onSelect: () => enqueueItemOp('duplicate', name, path) },
+          );
+        }
+        entries.push({ icon: 'copyTo', label: 'Copy to', onSelect: () => handleCopyTo(name, type, path, drive) });
+      }
       if (!readOnly) {
-        if (!isMass) entries.push({ icon: 'rename', label: 'Rename', onSelect: () => onRename(name, path, drive) });
+        if (!isMass) {
+          entries.push(
+            { icon: 'moveTo', label: 'Move to', onSelect: () => handleMoveTo(name, type, path, drive) },
+            { icon: 'rename', label: 'Rename', onSelect: () => onRename(name, path, drive) },
+          );
+        }
         entries.push({
           icon: 'delete',
           label: `Delete${suffix}`,
