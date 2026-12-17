@@ -4,6 +4,7 @@ import { fetchWithAuthCheck } from '../api/fetch';
 import { saveBlob } from '../utils/download';
 import { getFileExtension, getFileCategory, isArchiveItem } from '../utils/format';
 import { selectionKey } from '../utils/selection';
+import { useFileShortcuts } from '../hooks/useFileShortcuts';
 import FileItem from './FileItem';
 import FileContextMenu from './FileContextMenu';
 import FileListHeader from './FileListHeader';
@@ -14,7 +15,7 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 const ITEMS_PER_PAGE = 100;
 
-export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMoveItems, onMassDelete, onMassDownload, readOnly }) {
+export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
 
   const enqueueItemOp = useCallback((type, name, path, itemType) => {
@@ -90,6 +91,42 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
   };
 
   const areaRef = useRef(null);
+
+  // The keyboard cursor. Clicking a row moves it there without showing the ring, which only
+  // appears once the keyboard is used.
+  const [focus, setFocus] = useState({ key: null, shown: false });
+  const moveFocus = useCallback((key) => setFocus({ key, shown: true }), []);
+  const focusClickedRow = (e) => {
+    const row = e.target.closest('.file-item');
+    if (row) setFocus({ key: selectionKey(row.dataset.path, row.dataset.name), shown: false });
+  };
+  const isFocused = (path, name) => focus.shown && focus.key === selectionKey(path, name);
+
+  useEffect(() => {
+    if (focus.shown) areaRef.current.querySelector('.file-item.focused')?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
+
+  useFileShortcuts({
+    areaRef,
+    items: listedItems,
+    pathOf,
+    focusKey: focus.key,
+    moveFocus,
+    menuOpen: !!menu,
+    readOnly,
+    selectItems,
+    onReveal: (index) => {
+      if (!state.isSearchMode && index >= state.currentPage * ITEMS_PER_PAGE) {
+        dispatch({ type: 'SET_PAGE', payload: Math.floor(index / ITEMS_PER_PAGE) + 1 });
+      }
+    },
+    onOpen: ({ name, path, type }) => (type === 'folder' ? onNavigateFolder(name, path) : onPreview(name, path)),
+    onRename,
+    onDelete,
+    onMassDelete,
+    onPaste,
+    onFocusSearch,
+  });
   // The list only spans its rows, so the page's blank space around it is listened to as well.
   useEffect(() => {
     const handler = (e) => {
@@ -205,6 +242,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
               itemPath={item.path}
               drive={state.currentDrive}
               isSearch={true}
+              focused={isFocused(item.path, item.name)}
               index={i}
               visibleItems={listedItems}
               onNavigateFolder={onNavigateFolder}
@@ -266,6 +304,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
               itemPath={state.currentPath}
               drive={state.currentDrive}
               isSearch={false}
+              focused={isFocused(state.currentPath, item.name)}
               index={i}
               visibleItems={visibleData}
               onNavigateFolder={onNavigateFolder}
@@ -299,7 +338,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
   };
 
   return (
-    <div ref={areaRef}>
+    <div ref={areaRef} onClick={focusClickedRow}>
       {renderList()}
       {menu && <FileContextMenu x={menu.x} y={menu.y} entries={menuEntries()} onClose={closeMenu} />}
     </div>

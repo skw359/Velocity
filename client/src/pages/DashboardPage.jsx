@@ -583,6 +583,8 @@ function DashboardContent({ account }) {
             onRefreshStorage={loadStorageInfo}
             onMassDelete={openMassDelete}
             onMassDownload={handleMassDownload}
+            onPaste={handleTransferConfirm}
+            onFocusSearch={() => { searchInputRef.current?.focus(); searchInputRef.current?.select(); }}
             readOnly={readOnly}
           />
         </div>

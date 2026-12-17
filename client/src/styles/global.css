@@ -513,6 +513,7 @@ body[data-theme="light"] .view-toggle button.active { color: #ffffff; }
 .transfer-confirm-btn svg { width: 16px; height: 16px; stroke-width: 2; }
 
 .file-item.selected { background-color: rgba(113, 137, 237, 0.1); border-color: rgba(113, 137, 237, 0.3); }
+.file-item.focused { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .file-item.dragging { opacity: 0.45; }
 .file-item.drop-target, body[data-theme="light"] .file-item.drop-target { background-color: rgba(113, 137, 237, 0.2); border-color: var(--accent-color); box-shadow: 0 0 0 1px var(--accent-color); }
 

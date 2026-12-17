@@ -53,7 +53,7 @@ function FileTypeIcon({ type }) {
   return <svg {...svgProps} style={{ color: ICON_COLORS[type] || ICON_COLORS.file }}>{paths}</svg>;
 }
 
-export default function FileItem({ item, itemPath, drive, isSearch, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, readOnly }) {
+export default function FileItem({ item, itemPath, drive, isSearch, focused, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, readOnly }) {
   const { state, dispatch } = useAppContext();
   const [actionsOpen, setActionsOpen] = useState(false);
 
@@ -217,6 +217,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, index, visib
   const rowClass = [
     'file-item',
     isSelected && 'selected',
+    focused && 'focused',
     isGrid && 'view-grid',
     state.dragItems?.has(rowKey) && 'dragging',
     isDropTarget && 'drop-target',
