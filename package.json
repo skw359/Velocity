@@ -1,13 +1,13 @@
 {
   "name": "velocity",
-  "version": "1.7.0",
+  "version": "1.10.0",
   "main": "server.js",
   "scripts": {
     "test": "node tests/run.js",
     "start": "node server.js"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +22,7 @@
     "helmet": "^8.1.0",
     "morgan": "^1.10.1",
     "multer": "^2.0.1",
+    "pdfjs-dist": "^6.5.438",
     "sharp": "^0.35.6",
     "tar": "^8.1.8",
     "winston": "^3.19.0",

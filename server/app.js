@@ -34,6 +34,8 @@ const operationRoutes = require('./routes/operations');
 const trashRoutes = require('./routes/trash');
 const diskUsageRoutes = require('./routes/disk-usage');
 const accountRoutes = require('./routes/account');
+const quickAccessRoutes = require('./routes/quick-access');
+const quickAccessStore = require('./stores/quick-access-store');
 const systemRoutes = require('./routes/system');
 const { shareRoutes, publicShareRoutes } = require('./routes/shares');
 const webdavRoutes = require('./webdav');
@@ -84,6 +86,7 @@ function wireModules() {
         uniqueEntryNames: paths.uniqueEntryNames,
         changed: dirSize.invalidate,
         trash: { moveToTrash: trash.moveToTrash, has: trash.has },
+        relocated: quickAccessStore.relocate,
     });
     spaceCheck.init({ getSafePath: drives.getSafePathForUser, driveName: drives.driveName, formatBytes });
 }
@@ -129,6 +132,7 @@ function createApp() {
     api.use(diskUsageRoutes());
     api.use(shareRoutes());
     api.use(accountRoutes({ sessionStore }));
+    api.use(quickAccessRoutes());
     api.post('/search-ticket', searchTicketRoute);
     api.use((req, res) => res.status(404).json({ error: 'not_found' }));
     app.use('/api', api);

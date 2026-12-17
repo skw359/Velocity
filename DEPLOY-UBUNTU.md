@@ -6,7 +6,7 @@
 The server is portable Node and runs on Ubuntu. Two things need attention before
 it will start, and a third before external drives appear.
 
-## 1. Node 22.12 or newer
+## 1. Node 22.13 or newer
 
 `apt install nodejs` on Ubuntu 24.04 gives you Node **18**, which
 `better-sqlite3@12` does not support — the install fails while compiling. Node 20
@@ -19,7 +19,7 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 
-`package.json` declares `"engines": { "node": ">=22.12" }`, so npm will warn you
+`package.json` declares `"engines": { "node": ">=22.13" }`, so npm will warn you
 rather than leave you to decode a build error.
 
 ## 2. Build tools, only as a fallback

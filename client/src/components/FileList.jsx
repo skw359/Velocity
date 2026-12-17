@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppContext } from '../context/AppContext';
+import { useQuickAccess } from '../context/QuickAccessContext';
 import { fetchWithAuthCheck } from '../api/fetch';
 import { saveBlob } from '../utils/download';
-import { getFileExtension, getFileCategory, isArchiveItem } from '../utils/format';
+import { getFileExtension, getFileCategory, isArchiveItem, joinPath } from '../utils/format';
 import { selectionKey } from '../utils/selection';
 import { useFileShortcuts } from '../hooks/useFileShortcuts';
 import FileItem from './FileItem';
@@ -17,6 +18,7 @@ const ITEMS_PER_PAGE = 100;
 
 export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
+  const { isPinned, togglePin } = useQuickAccess();
 
   const enqueueItemOp = useCallback((type, name, path, itemType) => {
     startOperation({
@@ -181,6 +183,10 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
       });
       if (!isMass) {
         entries.push({ icon: 'info', label: 'Info', onSelect: () => onInfo(name, path, drive) });
+        if (type === 'folder') {
+          const pinned = isPinned(drive, joinPath(path, name));
+          entries.push({ icon: pinned ? 'unpin' : 'pin', label: pinned ? 'Unpin' : 'Pin', onSelect: () => togglePin(drive, joinPath(path, name)) });
+        }
         if (!readOnly) {
           entries.push(
             isArchiveItem(name, type)

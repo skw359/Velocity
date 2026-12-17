@@ -3,6 +3,8 @@ import { apiListShares, apiRevokeShare } from '../api/fetch';
 import { formatDate } from '../utils/format';
 import { copyText } from '../utils/clipboard';
 import ShareModal from './modals/ShareModal';
+import ConfirmModal from './modals/ConfirmModal';
+import { useConfirm } from '../hooks/useConfirm';
 
 function location(share) {
   if (share.itemNames) {
@@ -24,6 +26,7 @@ export default function SharesPanel({ active }) {
   const [msg, setMsg] = useState(null);
   const [copied, setCopied] = useState(null);
   const [managing, setManaging] = useState({ show: false, share: null });
+  const [ask, confirmProps] = useConfirm(active);
 
   const load = useCallback(async () => {
     try {
@@ -52,8 +55,7 @@ export default function SharesPanel({ active }) {
     }
   };
 
-  const handleRemove = async (share) => {
-    if (!window.confirm(`Remove the link to '${share.name}'? Anyone who has it will no longer be able to open it.`)) return;
+  const removeShare = async (share) => {
     setBusy(share.token);
     setMsg(null);
     try {
@@ -67,10 +69,16 @@ export default function SharesPanel({ active }) {
     }
   };
 
+  const handleRemove = (share) => ask({
+    title: 'Remove link',
+    message: <>Remove the link to <span className="modal-filename">{share.name}</span>? Anyone who has it will no longer be able to open it.</>,
+    confirmLabel: 'Remove link',
+    onConfirm: () => removeShare(share),
+  });
+
   const expired = (shares || []).filter((s) => s.expired);
 
-  const handleRemoveExpired = async () => {
-    if (!window.confirm(`Remove ${expired.length} expired link${expired.length === 1 ? '' : 's'}?`)) return;
+  const removeExpired = async () => {
     setBusy('expired');
     setMsg(null);
     const results = await Promise.allSettled(expired.map((s) => apiRevokeShare(s.token)));
@@ -81,6 +89,13 @@ export default function SharesPanel({ active }) {
     setBusy(null);
     load();
   };
+
+  const handleRemoveExpired = () => ask({
+    title: 'Remove expired links',
+    message: `Remove ${expired.length} expired link${expired.length === 1 ? '' : 's'}?`,
+    confirmLabel: 'Remove',
+    onConfirm: removeExpired,
+  });
 
   return (
     <div className="settings-expanded" id="settings-shares">
@@ -142,6 +157,8 @@ export default function SharesPanel({ active }) {
         onChanged={load}
         onClose={() => setManaging((m) => ({ ...m, show: false }))}
       />
+
+      <ConfirmModal {...confirmProps} />
     </div>
   );
 }

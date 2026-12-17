@@ -525,3 +525,37 @@ export async function apiDeleteAccount(id, deleteFiles) {
   if (!res.ok) throw new Error('Could not delete that account.');
   return res.json();
 }
+
+// Quick access: each call answers with the whole { pinned, recent, maxPins }.
+async function quickAccessRequest(url, options, fallback) {
+  const res = await fetchWithAuthCheck(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || fallback);
+  return data;
+}
+
+const jsonPost = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const locationQuery = (drive, path) => `drive=${encodeURIComponent(drive)}&path=${encodeURIComponent(path)}`;
+
+export function apiGetQuickAccess() {
+  return quickAccessRequest('/api/quick-access', undefined, 'Could not load quick access.');
+}
+
+export function apiPinFolder(drive, path) {
+  return quickAccessRequest('/api/quick-access/pins', jsonPost({ drive, path }), 'Could not pin the folder.');
+}
+
+export function apiUnpinFolder(drive, path) {
+  return quickAccessRequest(`/api/quick-access/pins?${locationQuery(drive, path)}`, { method: 'DELETE' }, 'Could not unpin the folder.');
+}
+
+// path: the folder holding the file.
+export function apiAddRecentFile(drive, path, name) {
+  return quickAccessRequest('/api/quick-access/recent', jsonPost({ drive, path, name }), 'Could not record the file.');
+}
+
+// path: the file's own path; without it the whole list is cleared.
+export function apiRemoveRecentFile(drive, path) {
+  const query = path == null ? '' : `?${locationQuery(drive, path)}`;
+  return quickAccessRequest(`/api/quick-access/recent${query}`, { method: 'DELETE' }, 'Could not update recent files.');
+}

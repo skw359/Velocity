@@ -817,7 +817,7 @@ use_private_node() {
   NODE_EXEC=$RUNTIME_DIR/node/bin/node
 }
 
-# 22.12 or newer: Vite needs it on the 22 line, and better-sqlite3 ships no binaries for
+# 22.13 or newer: Vite and the PDF parser need it on the 22 line, and better-sqlite3 ships no binaries for
 # Node 20 (which has reached end of life), so it would have to be compiled there.
 system_node_ok() {
   local node
@@ -825,7 +825,7 @@ system_node_ok() {
   command -v npm >/dev/null 2>&1 || return 1
   "$node" -e '
     const [major, minor] = process.versions.node.split(".").map(Number);
-    process.exit(major >= 23 || (major === 22 && minor >= 12) ? 0 : 1);
+    process.exit(major >= 23 || (major === 22 && minor >= 13) ? 0 : 1);
   ' >/dev/null 2>&1
 }
 
@@ -853,7 +853,7 @@ setup_node() {
     ok "Node.js $("$NODE_EXEC" --version) (from the system)"
     return 0
   fi
-  die "Couldn't set up Node.js for $(uname -m). Install Node.js 22.12 or newer with your package manager, then run the installer again."
+  die "Couldn't set up Node.js for $(uname -m). Install Node.js 22.13 or newer with your package manager, then run the installer again."
 }
 
 # --- Build and install --------------------------------------------------------

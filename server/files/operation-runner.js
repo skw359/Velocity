@@ -23,15 +23,21 @@ class OpError extends Error {
 }
 
 // deps: { getSafePath(subpath, driveId, userId), isPathInside, findFreeTransferName,
-//         uniqueEntryNames, changed?(absPath), trash?: { moveToTrash, has } }. changed() is
-// told about every path a perform* added, removed or rewrote (cached folder sizes are dropped
-// with it).
+//         uniqueEntryNames, changed?(absPath), trash?: { moveToTrash, has }, relocated? }.
+// changed() is told about every path a perform* added, removed or rewrote (cached folder sizes
+// are dropped with it); relocated({ userId, fromDrive, fromPath, toDrive, toPath }) about every
+// item that was renamed or moved, with drive-relative paths.
 let deps = {};
 function init(d) { deps = d || {}; }
 
 function changed(...paths) {
   if (typeof deps.changed !== 'function') return;
   for (const p of paths) if (p) deps.changed(p);
+}
+
+function relocated(move) {
+  if (typeof deps.relocated !== 'function') return;
+  try { deps.relocated(move); } catch (e) { logger.warn(`[Runner] Could not update saved paths after a move: ${e.message}`); }
 }
 
 function present(p) {
@@ -92,9 +98,13 @@ async function performTransferItem(args, opts = {}) {
 
   let destName = opts.fixedName || name;
   let destFullPath = path.join(destDir, destName);
+  const movedItem = () => relocated({
+    userId, fromDrive: sourceDrive, fromPath: path.posix.join(sourcePath, name), toDrive: destDrive, toPath: path.posix.join(destPath, destName),
+  });
 
   // Resume guard: source gone and target present means already moved.
   if (mode === 'move' && !fs.existsSync(sourceFullPath) && fs.existsSync(destFullPath)) {
+    movedItem();
     return { destName };
   }
   if (!fs.existsSync(sourceFullPath)) throw new OpError(404, 'Source item not found.');
@@ -104,6 +114,7 @@ async function performTransferItem(args, opts = {}) {
     if (mode === 'move') {
       await fs.promises.rm(sourceFullPath, { recursive: true, force: true });
       changed(sourceFullPath);
+      movedItem();
     }
     return { destName };
   }
@@ -150,6 +161,7 @@ async function performTransferItem(args, opts = {}) {
       await fs.promises.rm(sourceFullPath, { recursive: true, force: true });
     }
     changed(sourceFullPath);
+    movedItem();
   }
   changed(destFullPath);
   return { destName };
@@ -320,11 +332,15 @@ async function performRename({ userId, oldName, newName, path: currentPath = '/'
   const sourcePath = deps.getSafePath(path.join(currentPath, oldName), drive, userId);
   const destPath = deps.getSafePath(path.join(currentPath, newName), drive, userId);
   if (!sourcePath || !destPath) throw new OpError(400, 'Invalid path detected.');
-  if (!fs.existsSync(sourcePath) && fs.existsSync(destPath)) return; // resume guard
+  const renamed = () => relocated({
+    userId, fromDrive: drive, fromPath: path.posix.join(currentPath, oldName), toDrive: drive, toPath: path.posix.join(currentPath, newName),
+  });
+  if (!fs.existsSync(sourcePath) && fs.existsSync(destPath)) { renamed(); return; } // resume guard
   if (!fs.existsSync(sourcePath)) throw new OpError(404, 'Source item not found.');
   if (fs.existsSync(destPath)) throw new OpError(409, 'An item with the new name already exists.');
   await fs.promises.rename(sourcePath, destPath);
   changed(sourcePath, destPath);
+  renamed();
 }
 
 async function performCreateFolder({ userId, folder, path: currentPath = '/', drive = 'internal' } = {}) {

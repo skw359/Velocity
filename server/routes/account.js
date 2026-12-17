@@ -7,6 +7,7 @@ const config = require('../config');
 const logger = require('../logger');
 const userStore = require('../stores/user-store');
 const shareStore = require('../stores/share-store');
+const quickAccessStore = require('../stores/quick-access-store');
 const drives = require('../files/drives');
 const trash = require('../files/trash');
 const duplicates = require('../files/duplicates');
@@ -156,6 +157,7 @@ module.exports = function accountRoutes({ sessionStore }) {
     sessionStore.destroyUserSessions(target.id);
     appPasswords.revokeAll(target.id);
     duplicates.forget(target.id);
+    quickAccessStore.removeUser(target.id);
     if (deleteFiles) {
       for (const dir of [drives.userRootById(target.id), drives.cacheDirById(target.id)]) {
         if (!dir) continue;

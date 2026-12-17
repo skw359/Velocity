@@ -19,7 +19,7 @@ function sourceFiles() {
 function requiredPackages(file) {
   const src = fs.readFileSync(file, 'utf8');
   const names = [];
-  for (const m of src.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)) names.push(m[1]);
+  for (const m of src.matchAll(/(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g)) names.push(m[1]);
   return names;
 }
 

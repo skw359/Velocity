@@ -1,7 +1,8 @@
 import { useState, useCallback } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
+import QuickAccessMenu from './QuickAccessMenu';
 
-export default function Header({ onRefresh }) {
+export default function Header({ onRefresh, onOpenFolder, onOpenFile }) {
   const [spinning, setSpinning] = useState(false);
 
   const handleRefresh = useCallback(async () => {
@@ -15,11 +16,12 @@ export default function Header({ onRefresh }) {
 
   return (
     <div className="header">
-      <div className="header-brand">
+      <Link to="/app" className="header-brand" title="Go to your files">
         <img src="/assets/logo.png" alt="Velocity logo" className="header-logo" />
         <h1>Velocity</h1>
-      </div>
+      </Link>
       <div className="header-actions">
+        <QuickAccessMenu onOpenFolder={onOpenFolder} onOpenFile={onOpenFile} />
         <button className={`icon-btn${spinning ? ' spinning' : ''}`} title="Refresh" onClick={handleRefresh}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="23 4 23 10 17 10"></polyline>
@@ -27,11 +29,6 @@ export default function Header({ onRefresh }) {
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
           </svg>
         </button>
-        <NavLink to="/app/disk" className={({ isActive }) => `icon-btn${isActive ? ' active' : ''}`} title="Disk usage" aria-label="Disk usage">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21.21 15.89A10 10 0 1 1 8 2.83M22 12A10 10 0 0 0 12 2v10z" />
-          </svg>
-        </NavLink>
         <NavLink to="/app/trash" className={({ isActive }) => `icon-btn${isActive ? ' active' : ''}`} title="Trash" aria-label="Trash">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

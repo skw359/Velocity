@@ -7,11 +7,11 @@ import ViewToggle from './ViewToggle';
 import StorageWidget from './StorageWidget';
 import NetworkWidget from './NetworkWidget';
 
-export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherPage = false }) {
+export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherPage = false, settingsPage = false }) {
   return (
     <div className="nav-bar">
-      {otherPage && (
-        <Link to="/app" className="sort-button back-to-files" aria-label="Back to files">
+      {settingsPage && (
+        <Link to="/app" className="sort-button back-to-files">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m12 19-7-7 7-7M5 12h14" />
           </svg>
@@ -26,10 +26,12 @@ export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherP
         <TypeFilter />
         <ViewToggle />
       </div>
-      <div className="nav-right-content">
-        <StorageWidget />
-        <NetworkWidget />
-      </div>
+      {!settingsPage && (
+        <div className="nav-right-content">
+          <StorageWidget />
+          <NetworkWidget />
+        </div>
+      )}
     </div>
   );
 }

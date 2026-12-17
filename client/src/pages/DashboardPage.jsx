@@ -2,6 +2,7 @@ import { useEffect, useCallback, useRef, useState } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
 import { AppProvider, useAppContext } from '../context/AppContext';
 import { StatsProvider } from '../context/StatsContext';
+import { QuickAccessProvider, useQuickAccess } from '../context/QuickAccessContext';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { usePolling, useLoadStorage } from '../hooks/usePolling';
 import { useOperations } from '../hooks/useOperations';
@@ -53,6 +54,7 @@ function DashboardContent({ account }) {
   const navigate = useNavigate();
   const { state, dispatch, longOpStart, longOpStop, showOpError } = useAppContext();
   const { loadStorageInfo } = useLoadStorage();
+  const { recordOpened, refresh: refreshQuickAccess } = useQuickAccess();
   usePolling();
 
   // Every view stays mounted and a `hidden` flip can't animate, so shownPage lags the route by one fade-out.
@@ -242,7 +244,9 @@ function DashboardContent({ account }) {
     else loadFiles();
     loadStorageInfo();
     setDiskRefreshKey(k => k + 1);
-  }, [state.isSearchMode, searchQuery, performSearch, loadFiles, loadStorageInfo]);
+    // A rename, move or delete may have moved or removed a pinned folder.
+    refreshQuickAccess();
+  }, [state.isSearchMode, searchQuery, performSearch, loadFiles, loadStorageInfo, refreshQuickAccess]);
   const { startOperation, trackOperation, refreshOperations, clientId } = useOperations({ onComplete: handleOpComplete });
   // refreshAfterUpload is defined before useOperations (it feeds useUpload), so it
   // reaches the refresher through a ref.
@@ -278,6 +282,44 @@ function DashboardContent({ account }) {
     navigateToPath(path);
     navigate('/app');
   }, [state.currentDrive, switchDrive, navigateToPath, navigate]);
+
+  const openPreview = useCallback((name, path) => {
+    setPreviewModal({ show: true, name, path });
+    recordOpened(state.currentDrive, path, name);
+  }, [state.currentDrive, recordOpened]);
+
+  const isCurrentFolder = (drive, path) => drive === state.currentDrive && path === state.currentPath;
+
+  const openPinnedFolder = (drive, path) => {
+    // Already here: showInFiles would change nothing, so leave a search by reloading.
+    if (isCurrentFolder(drive, path)) {
+      if (state.isSearchMode) loadFiles();
+      navigate('/app');
+      return;
+    }
+    showInFiles(path, drive);
+  };
+
+  // The preview gathers its gallery from the listed rows, so a file elsewhere opens only
+  // once its folder has loaded.
+  const pendingPreviewRef = useRef(null);
+  const openRecentFile = (drive, dir, name) => {
+    navigate('/app');
+    if (isCurrentFolder(drive, dir)) {
+      openPreview(name, dir);
+      return;
+    }
+    pendingPreviewRef.current = { drive, dir, name, listing: state.fileData };
+    showInFiles(dir, drive);
+  };
+
+  useEffect(() => {
+    // The next listing is the file's folder; anything else means the user went elsewhere.
+    const pending = pendingPreviewRef.current;
+    if (!pending || pending.listing === state.fileData) return;
+    pendingPreviewRef.current = null;
+    if (pending.drive === state.currentDrive && pending.dir === state.currentPath) openPreview(pending.name, pending.dir);
+  }, [state.fileData, state.currentDrive, state.currentPath, openPreview]);
 
   const processAndUploadEntries = useCallback(async (items) => {
     if (!items || items.length === 0) return;
@@ -519,7 +561,7 @@ function DashboardContent({ account }) {
 
   return (
     <>
-      <Header onRefresh={handleRefresh} />
+      <Header onRefresh={handleRefresh} onOpenFolder={openPinnedFolder} onOpenFile={openRecentFile} />
       <div className="main-container">
         <div className="top-loader" ref={topLoaderRef}></div>
         {/* The chrome swaps mid-crossfade, while the content is transparent. */}
@@ -528,6 +570,7 @@ function DashboardContent({ account }) {
           onSearch={performSearch}
           onSwitchDrive={switchDrive}
           otherPage={!filesVisible}
+          settingsPage={settingsVisible || diskVisible}
         />
         <Breadcrumb
           onNavigate={navigateToPath}
@@ -536,6 +579,7 @@ function DashboardContent({ account }) {
           searchResultCount={state.searchResultCount}
           searchQuery={searchQuery}
           pageTitle={PAGE_TITLES[shownPage]}
+          parentPage={diskVisible ? { title: PAGE_TITLES.settings, to: '/app/settings' } : null}
         />
         <LongOpStatusBar />
         {/* Retain every view so navigation preserves search and transfers. */}
@@ -573,7 +617,7 @@ function DashboardContent({ account }) {
             searchResults={searchResults}
             startOperation={startOperation}
             onNavigateFolder={navigateToFolder}
-            onPreview={(name, path) => setPreviewModal({ show: true, name, path })}
+            onPreview={openPreview}
             onDelete={(name, path, drive) => setDeleteModal({ show: true, name, path, drive, isMass: false })}
             onRename={(name, path, drive) => setRenameModal({ show: true, name, path, drive })}
             onInfo={(name, path, drive) => setInfoModal({ show: true, name, path, drive })}
@@ -658,7 +702,9 @@ export default function DashboardPage({ account }) {
   return (
     <AppProvider>
       <StatsProvider>
-        <DashboardContent account={account} />
+        <QuickAccessProvider>
+          <DashboardContent account={account} />
+        </QuickAccessProvider>
       </StatsProvider>
     </AppProvider>
   );

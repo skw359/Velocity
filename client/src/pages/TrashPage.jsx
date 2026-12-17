@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiListTrash, apiRestoreTrashItem, apiDeleteTrashItem, apiEmptyTrash } from '../api/fetch';
 import { formatBytes, formatDate } from '../utils/format';
+import ConfirmModal from '../components/modals/ConfirmModal';
+import { useConfirm } from '../hooks/useConfirm';
 
 const TRASH_ICON = 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16';
 
@@ -14,6 +16,7 @@ export default function TrashPage({ active, onChanged }) {
   const [retentionDays, setRetentionDays] = useState(null);
   const [busy, setBusy] = useState(null); // an item id, or 'all'
   const [msg, setMsg] = useState(null); // { ok, text }
+  const [ask, confirmProps] = useConfirm(active);
 
   const load = useCallback(async () => {
     try {
@@ -56,21 +59,25 @@ export default function TrashPage({ active, onChanged }) {
       : `Restored '${item.name}' to ${where} as '${name}', because '${item.name}' is taken there.`;
   });
 
-  const handleDelete = (item) => {
-    if (!window.confirm(`Delete '${item.name}' for good? This cannot be undone.`)) return;
-    run(item.id, async () => {
+  const handleDelete = (item) => ask({
+    title: 'Delete forever',
+    message: <>Delete <span className="modal-filename">{item.name}</span> for good? This cannot be undone.</>,
+    confirmLabel: 'Delete forever',
+    onConfirm: () => run(item.id, async () => {
       await apiDeleteTrashItem(item.id);
       return `Deleted '${item.name}' for good.`;
-    });
-  };
+    }),
+  });
 
-  const handleEmpty = () => {
-    if (!window.confirm(`Delete all ${items.length} item${items.length === 1 ? '' : 's'} in the trash for good? This cannot be undone.`)) return;
-    run('all', async () => {
+  const handleEmpty = () => ask({
+    title: 'Empty trash',
+    message: `Delete all ${items.length} item${items.length === 1 ? '' : 's'} in the trash for good? This cannot be undone.`,
+    confirmLabel: 'Empty trash',
+    onConfirm: () => run('all', async () => {
       const { removed } = await apiEmptyTrash();
       return `Deleted ${removed} item${removed === 1 ? '' : 's'} for good.`;
-    });
-  };
+    }),
+  });
 
   const totalSize = (items || []).reduce((sum, it) => sum + (it.size || 0), 0);
   const subtitle = retentionDays == null
@@ -140,6 +147,8 @@ export default function TrashPage({ active, onChanged }) {
           </div>
         ))}
       </section>
+
+      <ConfirmModal {...confirmProps} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Search over a WebSocket. A connection runs one search at a time (a new query cancels the
 // last), only a few run server-wide at once, and each is bounded in results, entries
-// examined, depth and time. Content matching reads only small text files, so one search
-// over a tree of large logs can't saturate the disk.
+// examined, depth and time. Content matching reads only small text files and bounded PDF
+// and DOCX parses, so one search over a tree of large files can't saturate the disk.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -12,6 +12,7 @@ const drives = require('./drives');
 const userStore = require('../stores/user-store');
 const auth = require('../auth');
 const { isCrossSite } = require('../security');
+const { DOC_EXTENSIONS, docMatch } = require('./doc-text');
 
 const LIMITS = {
   results: 500,
@@ -102,14 +103,17 @@ async function walk(root, driveId, query, search, send) {
       // Dirent types come from lstat, so a symlinked folder is never descended into.
       const isDir = entry.isDirectory();
       let match = entry.name.toLowerCase().includes(needle);
-      if (!match && entry.isFile() && SEARCHABLE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
-        match = await contentMatches(fullPath, needle, search);
+      let found = null;
+      if (!match && entry.isFile()) {
+        const ext = path.extname(entry.name).toLowerCase();
+        if (SEARCHABLE_EXTENSIONS.has(ext)) match = await contentMatches(fullPath, needle, search);
+        else if (DOC_EXTENSIONS.has(ext)) match = !!(found = await docMatch(fullPath, needle));
       }
       if (match && !search.cancelled) {
         let stats;
         try { stats = await fs.promises.stat(fullPath); } catch { stats = null; }
         if (stats) {
-          send({ type: 'search_result', data: { name: entry.name, path: relative, type: isDir ? 'folder' : 'file', mtime: stats.mtime, drive: driveId } });
+          send({ type: 'search_result', data: { name: entry.name, path: relative, type: isDir ? 'folder' : 'file', mtime: stats.mtime, drive: driveId, ...found } });
           if (++results >= LIMITS.results) return true;
         }
       }

@@ -183,7 +183,7 @@ body {
     transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 .header h1 { font-size: 28px; font-weight: 300; letter-spacing: 0.5px; }
-.header-brand { display: flex; align-items: center; gap: 10px; }
+.header-brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
 .header-logo { width: 32px; height: 32px; object-fit: contain; }
 
 .header-actions { display: flex; align-items: center; gap: 15px; }
@@ -222,20 +222,9 @@ body {
 
 /* min-content, so the widgets move to their own line instead of being overlapped. */
 .nav-left-content { display: flex; align-items: center; gap: 20px; flex: 1 1 0; min-width: min-content; }
-.nav-left-content[hidden] { display: none; }
-
-/* Settings back link; 45px matches the file controls so the nav bar doesn't resize. */
-.sort-button.back-to-files {
-    text-decoration: none;
-    height: 45px;
-    padding: 0 14px 0 11px;
-    gap: 7px;
-    font-size: 13px;
-    font-weight: 500;
-    flex-shrink: 0;
-}
-.sort-button.back-to-files svg { width: 15px; height: 15px; transition: transform 0.2s ease; }
-.sort-button.back-to-files:hover svg { transform: translateX(-2px); }
+/* Other pages hide the file controls but keep their height, so the nav bar doesn't resize. */
+.nav-left-content[hidden] { visibility: hidden; height: 45px; min-width: 0; overflow: hidden; }
+.sort-button.back-to-files { flex-shrink: 0; font-size: 13px; font-weight: 500; text-decoration: none; }
 .search-container { position: relative; width: 100%; min-width: 180px; max-width: 350px; }
 .search-icon { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); width: 16px; height: 16px; stroke: var(--text-muted); pointer-events: none; }
 
@@ -281,7 +270,7 @@ body {
 
 .navigation-content-header { padding: 12px 300px; border-bottom: 1px solid var(--header-border-color); background-color: var(--bg-nav); }
 .breadcrumb { display: flex; align-items: center; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
-.breadcrumb-item { cursor: pointer; transition: color 0.2s; }
+.breadcrumb-item { cursor: pointer; color: inherit; text-decoration: none; transition: color 0.2s; }
 .breadcrumb-item:hover { color: #ffffff; }
 .breadcrumb-separator { color: rgba(255, 255, 255, 0.2); padding: 0 6px; }
 /* Easier to hit while dragging; the negative margin keeps the row from shifting. */
@@ -363,6 +352,7 @@ body[data-theme="light"] .view-toggle button.active { color: #ffffff; }
 .file-info { display: flex; align-items: center; gap: 15px; flex: 1; cursor: pointer; min-width: 0; }
 .file-details { display: flex; flex-direction: column; overflow: hidden; }
 .search-result-path { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-result-snippet { font-size: 12px; color: var(--text-muted); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-icon { width: 35px; height: 35px; background-color: rgba(255, 255, 255, 0.05); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
 .file-name { font-size: 14px; font-weight: 400; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-meta { display: flex; align-items: center; gap: 20px; color: var(--text-muted); font-size: 13px; white-space: nowrap; flex-shrink: 0; margin-right: 40px; }
@@ -431,6 +421,8 @@ body[data-theme="light"] .view-toggle button.active { color: #ffffff; }
 .modal-button {
     padding: 0; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; font-family: 'Montserrat', sans-serif; width: 110px; height: 44px; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
+/* :where() keeps the narrow-screen full width winning. */
+:where(.confirm-modal) .modal-button { width: auto; min-width: 110px; padding: 0 18px; }
 .modal-button-cancel { background-color: var(--input-bg); color: #ffffff; border: 1px solid var(--input-border); }
 .modal-button-cancel:hover:not(:disabled) { background-color: rgba(255,255,255,0.05); border-color: #444; }
 .modal-button-delete { background-color: var(--accent-color); color: white; }
@@ -1045,11 +1037,125 @@ body[data-theme="light"] .settings-message-error { color: #bc303a; }
 }
 body[data-theme="light"] .settings-account-tag-off { background-color: #FDF3D8; color: #7a5200; }
 
+.visually-hidden {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Settings: a sticky section menu beside the content on wide screens. */
+.settings-layout {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+}
+.settings-main { min-width: 0; max-width: 880px; }
+.settings-nav {
+    position: sticky;
+    top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.settings-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.settings-nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+.settings-nav-item:hover { background-color: var(--item-hover); color: var(--text-main); }
+.settings-nav-item[aria-current="true"] {
+    background-color: color-mix(in srgb, var(--accent-color) 16%, transparent);
+    color: var(--text-main);
+}
+.settings-nav-item[aria-current="true"] svg { stroke: var(--accent-color); }
+.settings-nav-item:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+
+.settings-main .settings-section { margin-bottom: 40px; scroll-margin-top: 24px; }
+.settings-main .settings-section:last-child { margin-bottom: 0; }
+.settings-section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.settings-section-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background-color: color-mix(in srgb, var(--accent-color) 16%, transparent);
+    color: var(--accent-color);
+}
+.settings-section-icon svg { width: 17px; height: 17px; }
+.settings-section-head .settings-section-title { margin: 0; }
+.settings-section-head .settings-section-title:focus { outline: none; }
+.settings-section-description { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+
+/* A section's rows share one card, split by hairlines. */
+.settings-group {
+    display: flex;
+    flex-direction: column;
+    background-color: var(--item-bg);
+    border: 1px solid var(--item-border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+.settings-group > .settings-row {
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+}
+.settings-group > .settings-form,
+.settings-group > .settings-panel {
+    margin-top: 0;
+    border: none;
+    border-radius: 0;
+}
+.settings-group > .settings-form { background-color: rgba(0, 0, 0, 0.14); }
+body[data-theme="light"] .settings-group > .settings-form { background-color: rgba(255, 255, 255, 0.5); }
+.settings-group > :not(:first-child) { border-top: 1px solid var(--item-border); }
+.settings-form[hidden] { display: none; }
+
+.settings-profile { grid-template-columns: auto minmax(0, 1fr); gap: 16px; }
+.settings-avatar {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent-color), color-mix(in srgb, var(--accent-color) 55%, #000));
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 600;
+}
+.settings-profile .settings-account-name { font-size: 16px; }
+.settings-address { max-width: 420px; margin: 6px 0 0; }
+
+.settings-group .data-usage { gap: 4px 20px; }
+.settings-group .data-usage dd { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1000px) {
+    .settings-layout { grid-template-columns: minmax(0, 1fr); }
+    .settings-nav { display: none; }
+}
+
 @media (max-width: 600px) {
     .settings-header { align-items: flex-start; }
     .settings-header-icon { margin-top: 3px; }
     .settings-row { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; }
     .settings-toggle-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .settings-profile { grid-template-columns: auto minmax(0, 1fr); }
     .settings-form, .settings-panel { padding: 14px 16px; }
 }
 
@@ -1344,3 +1450,38 @@ body[data-theme="light"] .treemap-hidden, body[data-theme="light"] .treemap-rest
 }
 
 @media (max-width: 480px) { .header-actions { gap: 0; } .header-logo { display: none; } }
+
+/* Quick access: pinned folders and recent files, opened from the header */
+.quick-access { position: relative; }
+.quick-access-panel { position: absolute; top: calc(100% + 10px); right: 0; width: 360px; max-width: calc(100vw - 40px); max-height: min(560px, 75vh); overflow-y: auto; background-color: var(--bg-card); border: 1px solid var(--input-border); border-radius: 12px; box-shadow: var(--shadow-card); padding: 8px; z-index: 1200; }
+.quick-access-panel section + section { border-top: 1px solid var(--input-border); margin-top: 6px; padding-top: 6px; }
+.quick-access-heading { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.quick-access-clear { background: none; border: none; padding: 2px 6px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-muted); cursor: pointer; }
+.quick-access-clear:hover { color: var(--text-main); background-color: var(--item-hover); }
+.quick-access-empty { padding: 4px 10px 10px; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+.quick-access-list { list-style: none; margin: 0; padding: 0; }
+.quick-access-row { display: flex; align-items: center; border-radius: 8px; transition: background-color 0.15s ease; }
+.quick-access-row:hover, .quick-access-row:focus-within { background-color: var(--item-hover); }
+.quick-access-item { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px 10px; background: none; border: none; border-radius: 8px; font: inherit; color: var(--text-main); text-align: left; cursor: pointer; }
+.quick-access-item:disabled { cursor: default; opacity: 0.5; }
+.quick-access-item:focus-visible, .quick-access-remove:focus-visible, .quick-access-clear:focus-visible, .breadcrumb-pin:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.quick-access-icon { display: flex; flex-shrink: 0; }
+.quick-access-icon svg { width: 20px; height: 20px; }
+.quick-access-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.quick-access-name, .quick-access-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-access-name { font-size: 14px; }
+.quick-access-sub { font-size: 12px; color: var(--text-muted); }
+.quick-access-remove { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; margin-right: 6px; background: none; border: none; border-radius: 6px; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity 0.15s ease; }
+.quick-access-remove svg { width: 15px; height: 15px; }
+.quick-access-row:hover .quick-access-remove, .quick-access-row:focus-within .quick-access-remove, .quick-access-row.missing .quick-access-remove { opacity: 1; }
+.quick-access-remove:hover { color: var(--text-main); background-color: var(--item-hover); }
+@media (hover: none) { .quick-access-remove { opacity: 1; } }
+/* Anchored to the button the panel would run off the left edge; span the window instead. */
+@media (max-width: 600px) { .quick-access-panel { position: fixed; top: 80px; left: 12px; right: 12px; width: auto; max-width: none; } }
+
+/* Pins or unpins the folder the breadcrumb shows; negative margins keep the row's height. */
+.breadcrumb-pin { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; margin: -6px 0 -6px auto; padding: 0; background: none; border: none; border-radius: 6px; color: var(--text-muted); cursor: pointer; opacity: 0.7; transition: opacity 0.15s ease, background-color 0.15s ease; }
+.breadcrumb-pin svg { width: 15px; height: 15px; }
+.breadcrumb-pin:hover { opacity: 1; color: var(--text-main); background-color: var(--item-hover); }
+.breadcrumb-pin.pinned { opacity: 1; color: var(--accent-color); }
+.breadcrumb-pin.pinned svg { fill: currentColor; }

@@ -1,5 +1,8 @@
+import { Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { useMoveTarget } from '../hooks/useMoveTarget';
+import { useQuickAccess } from '../context/QuickAccessContext';
+import { PIN_ICON } from './icons';
 
 function Crumb({ label, path, onNavigate, onMoveItems }) {
   const { isDropTarget, dropHandlers } = useMoveTarget(path, onMoveItems);
@@ -10,14 +13,32 @@ function Crumb({ label, path, onNavigate, onMoveItems }) {
   );
 }
 
-export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, searchResultCount, searchQuery, pageTitle }) {
+function PinButton({ pinned, onClick }) {
+  const label = pinned ? 'Unpin this folder' : 'Pin this folder';
+  return (
+    <button type="button" className={`breadcrumb-pin${pinned ? ' pinned' : ''}`} title={label} aria-label={label} aria-pressed={pinned} onClick={onClick}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {PIN_ICON}
+      </svg>
+    </button>
+  );
+}
+
+export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, searchResultCount, searchQuery, pageTitle, parentPage }) {
   const { state } = useAppContext();
+  const { isPinned, togglePin } = useQuickAccess();
 
   // Other pages keep this row; it gives the header its height and divider.
   if (pageTitle) {
     return (
       <div className="navigation-content-header">
         <div className="breadcrumb">
+          {parentPage && (
+            <>
+              <Link to={parentPage.to} className="breadcrumb-item">{parentPage.title}</Link>
+              <span className="breadcrumb-separator">/</span>
+            </>
+          )}
           <span className="breadcrumb-item breadcrumb-current">{pageTitle}</span>
         </div>
       </div>
@@ -59,6 +80,10 @@ export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, sear
             <Crumb label={item.label} path={item.path} onNavigate={onNavigate} onMoveItems={onMoveItems} />
           </span>
         ))}
+        <PinButton
+          pinned={isPinned(state.currentDrive, state.currentPath)}
+          onClick={() => togglePin(state.currentDrive, state.currentPath)}
+        />
       </div>
     </div>
   );

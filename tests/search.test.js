@@ -2,14 +2,56 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const { once } = require('events');
 const WebSocket = require('ws');
+const archiver = require('archiver');
 const { isolate, cleanup, startServer, Client, signup, addUser, userRoot, linkDir } = require('./support/harness');
 
 const dataDir = isolate();
 const { LIMITS } = require('../server/files/search');
+const { LIMITS: DOC_LIMITS } = require('../server/files/doc-text');
 let server;
 let client;
 let user;
+let papers;
+
+// A PDF with one text line per page; `encrypt` adds a Standard security handler whose
+// user password isn't empty, so it can't be opened.
+function makePdf(pages, { encrypt = false } = {}) {
+  const objs = [null, '<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  const kids = [];
+  for (const text of pages) {
+    const stream = text ? `BT /F1 12 Tf 72 720 Td (${text}) Tj ET` : '';
+    kids.push(`${objs.length} 0 R`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objs.length + 1} 0 R >>`);
+    objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  }
+  objs[2] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`;
+  let trailer = `/Size ${objs.length + (encrypt ? 1 : 0)} /Root 1 0 R`;
+  if (encrypt) {
+    trailer += ` /Encrypt ${objs.length} 0 R /ID [<${'ab'.repeat(16)}> <${'ab'.repeat(16)}>]`;
+    objs.push(`<< /Filter /Standard /V 1 /R 2 /O <${'11'.repeat(32)}> /U <${'22'.repeat(32)}> /P -4 >>`);
+  }
+  let out = '%PDF-1.4\n';
+  const offsets = [];
+  for (let n = 1; n < objs.length; n++) {
+    offsets.push(out.length);
+    out += `${n} 0 obj\n${objs[n]}\nendobj\n`;
+  }
+  const xref = out.length;
+  out += `xref\n0 ${objs.length}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  return Buffer.from(`${out}trailer\n<< ${trailer} >>\nstartxref\n${xref}\n%%EOF\n`, 'latin1');
+}
+
+async function makeDocx(file, paragraphs) {
+  const body = paragraphs.map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join('');
+  const archive = archiver('zip');
+  const out = fs.createWriteStream(file);
+  archive.pipe(out);
+  archive.append(`<?xml version="1.0"?><w:document><w:body>${body}</w:body></w:document>`, { name: 'word/document.xml' });
+  await archive.finalize();
+  await once(out, 'close');
+}
 
 before(async () => {
   server = await startServer();
@@ -29,6 +71,15 @@ before(async () => {
   fs.writeFileSync(path.join(root, 'cache', 'guava-recipe.txt'), '');
   fs.mkdirSync(path.join(root, 'many'));
   for (let i = 0; i < LIMITS.results + 50; i++) fs.writeFileSync(path.join(root, 'many', `banana-${i}.dat`), '');
+  papers = path.join(root, 'papers');
+  fs.mkdirSync(papers);
+  fs.writeFileSync(path.join(papers, 'two-pages.pdf'), makePdf(['first page only', 'the hidden lychee is here']));
+  fs.writeFileSync(path.join(papers, 'locked.pdf'), makePdf(['secret durian'], { encrypt: true }));
+  fs.writeFileSync(path.join(papers, 'scan.pdf'), makePdf(['']));
+  fs.writeFileSync(path.join(papers, 'broken.pdf'), Buffer.from('%PDF-1.4 not really a durian'));
+  fs.writeFileSync(path.join(papers, 'broken.docx'), Buffer.from('PK durian garbage'));
+  await makeDocx(path.join(papers, 'letter.docx'), ['Dear reader,', 'Tom &amp; Jerry like quince jam.']);
+  fs.writeFileSync(path.join(papers, 'durian-notes.txt'), 'durian');
 });
 
 after(async () => {
@@ -94,6 +145,55 @@ test('large files are matched by name only', async () => {
   const ws = await connect();
   assert.deepStrictEqual((await search(ws, 'mango')).results, []);
   assert.deepStrictEqual((await search(ws, 'huge.log')).results.map((r) => r.name), ['huge.log']);
+  ws.close();
+});
+
+test('PDF and DOCX contents match with a snippet, and a PDF hit gives its page', async () => {
+  const ws = await connect();
+  const pdf = (await search(ws, 'LYCHEE')).results;
+  assert.deepStrictEqual(pdf.map((r) => [r.name, r.page, r.snippet]), [['two-pages.pdf', 2, 'the hidden lychee is here']]);
+  const docx = (await search(ws, 'jerry like')).results;
+  assert.deepStrictEqual(docx.map((r) => [r.name, r.page, r.snippet]), [['letter.docx', undefined, 'Dear reader, Tom & Jerry like quince jam.']]);
+  ws.close();
+});
+
+test('encrypted, image-only and corrupt documents are skipped without stopping the search', async () => {
+  const ws = await connect();
+  const { results, done } = await search(ws, 'durian');
+  assert.strictEqual(done.type, 'search_complete');
+  assert.deepStrictEqual(results.map((r) => r.name), ['durian-notes.txt']);
+  assert.deepStrictEqual((await search(ws, 'scan')).results.map((r) => r.name), ['scan.pdf']);
+  ws.close();
+});
+
+test('extracted text is reused until the document changes', async () => {
+  const file = path.join(papers, 'cached.docx');
+  await makeDocx(file, ['a ripe persimmon']);
+  // Whole seconds, so restoring it later gives back exactly the same mtime.
+  const mtime = new Date(2026, 0, 1);
+  fs.utimesSync(file, mtime, mtime);
+  const ws = await connect();
+  assert.deepStrictEqual((await search(ws, 'persimmon')).results.map((r) => r.name), ['cached.docx']);
+  fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size, 'z'));
+  fs.utimesSync(file, mtime, mtime);
+  assert.deepStrictEqual((await search(ws, 'persimmon')).results.map((r) => r.name), ['cached.docx']);
+  fs.utimesSync(file, mtime, new Date(2026, 0, 2));
+  assert.deepStrictEqual((await search(ws, 'persimmon')).results, []);
+  ws.close();
+});
+
+test('oversized documents and slow parses fall back to name-only matching', async (t) => {
+  const { docBytes, parseMs } = DOC_LIMITS;
+  t.after(() => Object.assign(DOC_LIMITS, { docBytes, parseMs }));
+  fs.writeFileSync(path.join(papers, 'big-ledger.pdf'), makePdf(['a tamarind entry']));
+  fs.writeFileSync(path.join(papers, 'slow-ledger.pdf'), makePdf(['a feijoa entry']));
+  const ws = await connect();
+  DOC_LIMITS.docBytes = 100;
+  assert.deepStrictEqual((await search(ws, 'tamarind')).results, []);
+  DOC_LIMITS.docBytes = docBytes;
+  DOC_LIMITS.parseMs = 1;
+  assert.deepStrictEqual((await search(ws, 'feijoa')).results, []);
+  assert.deepStrictEqual((await search(ws, 'slow-ledger')).results.map((r) => r.name), ['slow-ledger.pdf']);
   ws.close();
 });
 

@@ -1,7 +1,9 @@
 import { useRef, useEffect } from 'react';
 import { archiveExtensions } from '../utils/format';
+import { PIN_ICON, UNPIN_ICON } from './icons';
 
-export default function FileActions({ type, extension, open, onToggle, onClose, onShare, onDownload, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onRename, onDelete }) {
+// onTogglePin is given for folders only; pinned says which way it goes.
+export default function FileActions({ type, extension, open, onToggle, onClose, onShare, onDownload, onInfo, pinned, onTogglePin, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onRename, onDelete }) {
   const containerRef = useRef(null);
   const isArchive = archiveExtensions.includes(extension) && type === 'file';
 
@@ -56,6 +58,14 @@ export default function FileActions({ type, extension, open, onToggle, onClose, 
             </svg>
             Info
           </div>
+          {onTogglePin && (
+            <div className="add-menu-item actions-menu-item" onClick={() => { onClose(); onTogglePin(); }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                {pinned ? UNPIN_ICON : PIN_ICON}
+              </svg>
+              {pinned ? 'Unpin' : 'Pin'}
+            </div>
+          )}
           {isArchive ? (
             <div className="add-menu-item actions-menu-item" onClick={() => { onClose(); onExtract(); }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
