@@ -24,6 +24,7 @@ function discardIfUpload(id) {
 const VALID_OP_TYPES = ['copy', 'move', 'duplicate', 'upload', 'extract', 'compress', 'delete', 'rename', 'create-folder', 'create-file'];
 const FINAL_STATUSES = new Set(['completed', 'failed', 'canceled', 'interrupted']);
 const MAX_ITEMS = 100000;
+const MAX_WAIT_MS = 1000;
 
 // The runner resolves paths with the account id alone, so this is the only place the
 // external-drive grant is enforced for queued work. Returns null when allowed, else the 403 body.
@@ -70,7 +71,11 @@ module.exports = function operationRoutes() {
   const router = express.Router();
   const currentUser = (req) => req.user.id;
 
+  // body.wait (ms, capped) holds the response until the op is final, so a fast op comes back
+  // finished and the client needn't poll for it. The budget counts from arrival, so a slow
+  // space check uses it up instead of adding to it. Uploads are client-driven: never waited on.
   router.post('/operations', async (req, res) => {
+    const arrived = Date.now();
     try {
       const body = req.body || {};
       const type = str(body.type);
@@ -130,8 +135,14 @@ module.exports = function operationRoutes() {
           sizes && type !== 'upload' ? rows.map((row, i) => ({ ...row, size: sizes[i] })) : rows,
         ),
       );
-      if (type !== 'upload') runner.wake();
-      res.json(rec);
+      if (type === 'upload') return res.json(rec);
+      runner.wake();
+      const left = Math.min(MAX_WAIT_MS, Number(body.wait) || 0) - (Date.now() - arrived);
+      if (left <= 0) return res.json(rec);
+      const gone = new AbortController();
+      res.on('close', () => gone.abort());
+      await operationStore.waitForSettle(rec.id, left, gone.signal);
+      if (!res.writableEnded && !gone.signal.aborted) res.json(operationStore.get(rec.id) || rec);
     } catch (e) {
       if (e instanceof spaceCheck.InsufficientSpaceError) return sendInsufficientSpace(req, res, e, req.body && req.body.type);
       logger.error('[Operations] create failed:', e);

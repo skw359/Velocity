@@ -378,13 +378,11 @@ function DashboardContent({ account }) {
           conflict: decisions[item.name],
         })),
       });
-      // Most moves are instant renames, so look before the next regular poll.
-      setTimeout(refreshOperations, 300);
     } catch (e) {
       // A refusal (space, drive access) is already shown in the long-op bar's spot.
       if (!e.handled) alert(`Could not start ${mode === 'copy' ? 'copy' : 'move'}: ${e.message}`);
     }
-  }, [dispatch, startOperation, refreshOperations, handleRefresh]);
+  }, [dispatch, startOperation, handleRefresh]);
 
   // fromBar: started from the "Copy to" / "Move to" bar, which closes once this is settled.
   const prepareTransfer = useCallback(async ({ mode, items: requested, destPath, destDrive, fromBar = false }) => {

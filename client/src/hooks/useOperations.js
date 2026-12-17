@@ -22,9 +22,13 @@ const VERB = {
   'create-folder': 'Create folder', 'create-file': 'Create file',
 };
 
+// How long the server may hold an enqueue for the op to finish; most ops do well within it.
+const SETTLE_WAIT_MS = 500;
+
 // Types the server sizes against free space before accepting; a slow check shows a notice.
+// The server's wait budget includes the check, so a request outliving it means the check is slow.
 const SPACE_CHECKED = new Set(['copy', 'move', 'duplicate', 'upload']);
-const SPACE_NOTICE_DELAY_MS = 400;
+const SPACE_NOTICE_DELAY_MS = SETTLE_WAIT_MS + 100;
 let spaceCheckSeq = 0;
 
 export const STORAGE_TITLE = 'Insufficient storage space';
@@ -50,6 +54,9 @@ export function useOperations({ onComplete } = {}) {
   // id -> last known record of in-flight ops, including ones just started here, so an op
   // that finishes between two polls still gets finalized.
   const trackedRef = useRef(new Map());
+  // Ops that came back finished from the enqueue. A poll already in flight may still list
+  // them as active; it must neither show them nor finalize them a second time.
+  const settledRef = useRef(new Set());
 
   const finalize = useCallback((op) => {
     if (unmountedRef.current) return;
@@ -66,6 +73,7 @@ export function useOperations({ onComplete } = {}) {
     let ops;
     try { ops = await apiListOperations(); } catch { return; }
     if (unmountedRef.current || !Array.isArray(ops)) return;
+    ops = ops.filter(op => !settledRef.current.has(op.id));
     dispatch({ type: 'SET_OPERATIONS', payload: ops });
 
     const currentActive = new Set();
@@ -119,7 +127,7 @@ export function useOperations({ onComplete } = {}) {
     }, SPACE_NOTICE_DELAY_MS);
     let rec;
     try {
-      rec = await apiEnqueueOperation({ ...payload, clientId });
+      rec = await apiEnqueueOperation({ ...payload, clientId, wait: SETTLE_WAIT_MS });
     } catch (e) {
       if (isRefusal(e)) {
         showOpError(e.message, e.detail);
@@ -130,9 +138,19 @@ export function useOperations({ onComplete } = {}) {
       clearTimeout(noticeTimer);
       dispatch({ type: 'CLEAR_LOCAL_OP', payload: noticeKey });
     }
-    trackOperation(rec);
+    if (ACTIVE.has(rec.status)) {
+      trackOperation(rec);
+    } else {
+      dismissOpError();
+      settledRef.current.add(rec.id);
+      trackedRef.current.delete(rec.id);
+      dispatch({ type: 'REMOVE_OPERATION', payload: rec.id });
+      // After the caller's own follow-up (closing a modal, clearing the selection), as when
+      // a poll noticed the finish.
+      setTimeout(() => finalize(rec), 0);
+    }
     return rec;
-  }, [dispatch, showOpError, trackOperation]);
+  }, [dispatch, showOpError, dismissOpError, trackOperation, finalize]);
 
   return { startOperation, trackOperation, refreshOperations, clientId };
 }

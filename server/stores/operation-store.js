@@ -1,7 +1,13 @@
 // For uploads, updatedAt doubles as a liveness heartbeat so abandoned uploads can be reaped.
 
+const { EventEmitter } = require('events');
 const { db, driver, DB_FILE, tx, migrate, now, genId } = require('./db');
 const logger = require('../logger');
+
+// Emits the op id when it reaches a final status, for requests waiting on it.
+const settled = new EventEmitter();
+settled.setMaxListeners(0);
+const FINAL = new Set(['completed', 'failed', 'canceled', 'interrupted']);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS operations (
@@ -289,6 +295,29 @@ function finalize(id, status, error = null) {
   } else {
     db.prepare(`UPDATE operations SET status=?, error=?, finishedAt=?, updatedAt=? WHERE id=?`).run(status, error == null ? null : String(error), ts, ts, id);
   }
+  settled.emit(id, status);
+}
+
+// Resolves once the op is final, after ms, or when signal aborts, whichever comes first.
+// It subscribes before reading the status, so a finalize in between can't be missed.
+function waitForSettle(id, ms, signal) {
+  return new Promise((resolve) => {
+    let timer = null;
+    const done = () => {
+      clearTimeout(timer);
+      settled.off(id, done);
+      if (signal) signal.removeEventListener('abort', done);
+      resolve();
+    };
+    settled.on(id, done);
+    if (signal) signal.addEventListener('abort', done);
+    timer = setTimeout(done, ms);
+    if ((signal && signal.aborted) || FINAL.has(getStatus(id))) done();
+  });
+}
+
+function waiterCount(id) {
+  return settled.listenerCount(id);
 }
 
 function heartbeat(id) {
@@ -379,6 +408,8 @@ module.exports = {
   recomputeParent,
   setProgress,
   finalize,
+  waitForSettle,
+  waiterCount,
   heartbeat,
   remove,
   requeueUnfinished,

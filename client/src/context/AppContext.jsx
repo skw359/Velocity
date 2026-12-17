@@ -113,6 +113,8 @@ function reducer(state, action) {
       const others = state.activeOperations.filter(o => o.id !== action.payload.id);
       return { ...state, activeOperations: [action.payload, ...others] };
     }
+    case 'REMOVE_OPERATION':
+      return { ...state, activeOperations: state.activeOperations.filter(o => o.id !== action.payload) };
     default:
       return state;
   }
