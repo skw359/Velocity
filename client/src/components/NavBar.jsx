@@ -6,7 +6,6 @@ import TypeFilter from './TypeFilter';
 import ViewToggle from './ViewToggle';
 import StorageWidget from './StorageWidget';
 import NetworkWidget from './NetworkWidget';
-import BandwidthWidget from './BandwidthWidget';
 
 export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherPage = false }) {
   return (
@@ -28,7 +27,6 @@ export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherP
         <ViewToggle />
       </div>
       <div className="nav-right-content">
-        <BandwidthWidget />
         <StorageWidget />
         <NetworkWidget />
       </div>

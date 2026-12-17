@@ -25,7 +25,7 @@ It runs on Windows and Linux.
 - Edit text and code files in the browser.
 - Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** in Settings lists every link you have made so you can change or remove it.
 - Open your storage as a network drive over WebDAV (Windows Explorer, macOS Finder, rclone, phone apps), signed in with app passwords made in **Settings**. Deleted and replaced files go to the trash there too.
-- Live widgets for storage, bandwidth, and network use.
+- Live widgets for storage and CPU use, and lifetime upload and download totals in **Settings**.
 - Progress tracking for long operations like large copies.
 
 ## Requirements

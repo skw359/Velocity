@@ -79,7 +79,6 @@ body[data-theme="light"] .breadcrumb-item:hover { color: #2b3440; }
 body[data-theme="light"] .breadcrumb-separator { color: #2b3440; }
 body[data-theme="light"] .storage-text { color: #2b3440; }
 body[data-theme="light"] .network-text { color: #2b3440; }
-body[data-theme="light"] .bandwidth-text { color: #2b3440; }
 
 body[data-theme="light"] .file-name { color: #2b3440; }
 body[data-theme="light"] .file-item:hover { border-color: rgba(43, 52, 64, 0.18); }
@@ -297,11 +296,6 @@ body {
 .storage-text { font-weight: 400; color: rgba(255, 255, 255, 0.4); }
 .storage-bar-container { width: 100%; height: 6px; background-color: rgba(0, 0, 0, 0.3); border-radius: 3px; overflow: hidden; }
 .storage-bar { height: 100%; width: 0%; background-color: var(--accent-color); border-radius: 3px; transition: width 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
-
-.bandwidth-widget { display: flex; flex-direction: column; gap: 6px; }
-.bandwidth-info { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
-.bandwidth-label { font-weight: 500; color: var(--text-muted); }
-.bandwidth-text { font-weight: 400; color: rgba(255, 255, 255, 0.4); font-family: monospace; min-width: 90px; text-align: left; }
 
 .network-widget { display: flex; flex-direction: column; gap: 6px; }
 .network-widget .network-info:last-child { margin-bottom: -20px; }
@@ -967,6 +961,9 @@ body[data-theme="light"] .preview-save-overlay { background: rgba(248, 250, 252,
 .settings-page .modal-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .settings-page .modal-button:focus-visible,
 .settings-page .file-input-field:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 3px; }
+.data-usage { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: 6px 16px; margin: 0; font-size: 13px; }
+.data-usage dt { font-weight: 500; color: var(--text-muted); }
+.data-usage dd { margin: 0; min-width: 90px; font-family: monospace; color: var(--text-main); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Content expanded from a row (form, confirmation, account list) is its own card. */

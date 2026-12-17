@@ -13,9 +13,6 @@ const initialState = {
   totalSent: 0,
   totalReceived: 0,
   cpuUtilization: 0,
-  // Lifetime bandwidth totals (bytes), persisted server-side across restarts.
-  bytesUploaded: 0,
-  bytesDownloaded: 0,
 };
 
 function reducer(state, action) {
@@ -32,8 +29,6 @@ function reducer(state, action) {
       };
     case 'SET_CPU':
       return { ...state, cpuUtilization: action.payload };
-    case 'SET_BANDWIDTH':
-      return { ...state, bytesUploaded: action.payload.uploaded, bytesDownloaded: action.payload.downloaded };
     default:
       return state;
   }

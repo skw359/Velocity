@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { apiGetNetworkStats, apiGetCpuUtilization, apiGetDrives, apiGetStorage, apiGetBandwidth } from '../api/fetch';
+import { apiGetNetworkStats, apiGetCpuUtilization, apiGetDrives, apiGetStorage } from '../api/fetch';
 import { useAppContext } from '../context/AppContext';
 import { useStats } from '../context/StatsContext';
-import { bandwidthWidgetEnabled } from '../utils/uiPrefs';
 
 export function usePolling() {
   // Stats go to StatsContext so frequent ticks don't re-render the file list.
@@ -31,22 +30,10 @@ export function usePolling() {
       } catch {}
     }, 10000);
 
-    // Skipped while the widget is hidden; checked each tick so re-enabling resumes polling.
-    const pollBandwidth = async () => {
-      if (!bandwidthWidgetEnabled()) return;
-      try {
-        const data = await apiGetBandwidth();
-        statsDispatch({ type: 'SET_BANDWIDTH', payload: data });
-      } catch {}
-    };
-    pollBandwidth();
-    const bandwidthInterval = setInterval(pollBandwidth, 2000);
-
     return () => {
       clearInterval(networkInterval);
       clearInterval(cpuInterval);
       clearInterval(driveInterval);
-      clearInterval(bandwidthInterval);
     };
   }, [appDispatch, statsDispatch]);
 }

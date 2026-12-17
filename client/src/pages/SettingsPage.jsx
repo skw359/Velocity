@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { bandwidthWidgetEnabled, setBandwidthWidgetEnabled } from '../utils/uiPrefs';
 import {
   apiChangePassword, apiListAccounts, apiCreateAccount, apiResetAccountPassword,
   apiSetAccountStatus, apiSetAccountDrives, apiDeleteAccount,
   apiListAppPasswords, apiCreateAppPassword, apiRevokeAppPassword,
 } from '../api/fetch';
+import DataUsage from '../components/DataUsage';
 import SharesPanel from '../components/SharesPanel';
 
 const DRIVE_LABEL = { none: 'No access', ro: 'Read only', rw: 'Read & write' };
@@ -14,8 +14,6 @@ export default function SettingsPage({ active, account }) {
   const [lightMode, setLightMode] = useState(() => {
     return localStorage.getItem('velocity-theme') === 'light';
   });
-  // Display-only: the server keeps counting bytes either way.
-  const [showBandwidth, setShowBandwidth] = useState(bandwidthWidgetEnabled);
 
   const [pwOpen, setPwOpen] = useState(false);
   const [pwCurrent, setPwCurrent] = useState('');
@@ -242,23 +240,11 @@ export default function SettingsPage({ active, account }) {
             <span className="toggle-slider"></span>
           </label>
         </div>
+      </section>
 
-        <div className="settings-row settings-toggle-row">
-          <div className="settings-row-info">
-            <span className="settings-label" id="settings-bandwidth-label">Show Data Usage</span>
-            <span className="settings-description" id="settings-bandwidth-description">Show lifetime data usage in the nav bar</span>
-          </div>
-          <label className="toggle-switch">
-            <input
-              type="checkbox"
-              aria-labelledby="settings-bandwidth-label"
-              aria-describedby="settings-bandwidth-description"
-              checked={showBandwidth}
-              onChange={(e) => { setShowBandwidth(e.target.checked); setBandwidthWidgetEnabled(e.target.checked); }}
-            />
-            <span className="toggle-slider"></span>
-          </label>
-        </div>
+      <section className="settings-section" aria-labelledby="settings-data-usage-heading">
+        <h2 className="settings-section-title" id="settings-data-usage-heading">Data usage</h2>
+        <DataUsage active={active} />
       </section>
 
       <section className="settings-section" aria-labelledby="settings-sharing-heading">
