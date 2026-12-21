@@ -285,6 +285,8 @@ describe('cleanup', () => {
     assert.strictEqual((await alice.delete(`/api/share/${token}`)).status, 200);
     for (let i = 0; i < 40 && partials().length; i++) await new Promise((r) => setTimeout(r, 25));
     assert.strictEqual(partials().length, 0);
-    assert.strictEqual((await send('after.bin')).status, 404);
+    // A small body: the 404 comes back before a large one is read, and the client can still be writing it when the socket closes.
+    const after = await sendChunk(anon, token, { name: 'after.bin', index: 0, total: 1, size: 1, data: Buffer.from('a'), id: uploadId() });
+    assert.strictEqual(after.status, 404);
   });
 });
