@@ -42,7 +42,7 @@ export default function App() {
       <Route path="/" element={isLoggedIn ? <Navigate to="/app" /> : <LoginPage onLogin={handleLogin} />} />
       <Route path="/signup" element={isLoggedIn ? <Navigate to="/app" /> : <SignupPage onSignup={handleLogin} />} />
       {/* Keep the dashboard shell and its background work mounted across app pages. */}
-      <Route path="/app" element={isLoggedIn ? <DashboardPage account={account} /> : <Navigate to="/" />}>
+      <Route path="/app" element={isLoggedIn ? <DashboardPage account={account} onAccountChange={setAccount} /> : <Navigate to="/" />}>
         <Route path="settings" element={null} />
         <Route path="trash" element={null} />
         <Route path="disk" element={null} />

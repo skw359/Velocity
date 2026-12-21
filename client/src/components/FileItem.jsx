@@ -10,7 +10,7 @@ import { formatBytes, formatDate, getFileExtension, imageExtensions, audioExtens
 import FileActions from './FileActions';
 import FileTypeIcon from './FileTypeIcon';
 
-export default function FileItem({ item, itemPath, drive, isSearch, focused, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, readOnly }) {
+export default function FileItem({ item, itemPath, drive, isSearch, focused, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, onRequestFiles, readOnly }) {
   const { state, dispatch } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -237,6 +237,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
         onToggle={() => setActionsOpen(!actionsOpen)}
         onClose={() => setActionsOpen(false)}
         onShare={() => onShare(item.name, item.type, itemPath, drive)}
+        onRequestFiles={item.type === 'folder' && !readOnly ? () => onRequestFiles(item.name, itemPath, drive) : undefined}
         onDownload={() => onDownload(item.name, item.type, itemPath, drive)}
         onInfo={handleInfoClick}
         pinned={isPinned(drive, apiImagePath)}

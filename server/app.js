@@ -38,6 +38,7 @@ const quickAccessRoutes = require('./routes/quick-access');
 const quickAccessStore = require('./stores/quick-access-store');
 const systemRoutes = require('./routes/system');
 const { shareRoutes, publicShareRoutes } = require('./routes/shares');
+const { sweepRequestPartials } = require('./routes/file-requests');
 const webdavRoutes = require('./webdav');
 
 const SPA_INDEX = path.join(config.APP_DIR, 'client', 'dist', 'index.html');
@@ -192,6 +193,7 @@ function startBackgroundWork() {
     if (!partialSweeper) {
         partialSweeper = setInterval(() => {
             cleanupAbandonedUploads().catch((e) => logger.warn(`[Operations] Upload cleanup failed: ${e.message}`));
+            sweepRequestPartials().catch((e) => logger.warn(`[Requests] Upload cleanup failed: ${e.message}`));
         }, 60 * 60 * 1000);
         partialSweeper.unref();
     }

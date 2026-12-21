@@ -5,6 +5,7 @@ import {
   formatBytes, formatDate, getFileExtension,
   imageExtensions, videoExtensions, audioExtensions, pdfExtensions,
 } from '../utils/format';
+import RequestUpload from './RequestUpload';
 import '../styles/global.css';
 
 const TEXT_EXTS = [
@@ -261,7 +262,7 @@ export default function SharePage() {
         if (ok) {
           setState({ loading: false, error: null, meta: data });
         } else if (status === 403) {
-          setState({ loading: false, error: 'login_required', meta: null });
+          setState({ loading: false, error: data?.error === 'paused' ? 'paused' : 'login_required', meta: null });
         } else if (data && ['gone', 'expired', 'password_required'].includes(data.error)) {
           setState({ loading: false, error: data.error, meta: null });
         } else {
@@ -275,6 +276,7 @@ export default function SharePage() {
   }, [token, attempt]);
 
   const { loading, error, meta } = state;
+  const recheck = useCallback(() => setAttempt((n) => n + 1), []);
 
   return (
     <div className="share-page">
@@ -291,8 +293,13 @@ export default function SharePage() {
             <p className="share-status">Only the owner of this link can open it. If it's yours, sign in to view it.</p>
             <a className="modal-button modal-button-delete" href="/">Sign in</a>
           </div>
+        ) : error === 'paused' ? (
+          <div className="share-card share-message">
+            <h2>This link isn't taking files right now</h2>
+            <p className="share-status">The person who sent it has paused it. Ask them to turn it back on.</p>
+          </div>
         ) : error === 'password_required' ? (
-          <PasswordGate token={token} onUnlocked={() => setAttempt((n) => n + 1)} />
+          <PasswordGate token={token} onUnlocked={recheck} />
         ) : error === 'expired' ? (
           <div className="share-card share-message">
             <h2>This link has expired</h2>
@@ -308,6 +315,8 @@ export default function SharePage() {
             <h2>Link not found</h2>
             <p className="share-status">This share link is invalid or has been removed.</p>
           </div>
+        ) : meta.type === 'request' ? (
+          <RequestUpload token={token} meta={meta} onLinkClosed={recheck} />
         ) : meta.type !== 'file' ? (
           // A multi-item share ('selection') browses like a folder holding the shared items.
           <div className="share-card share-card-wide">

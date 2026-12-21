@@ -1,5 +1,7 @@
 // Share links: management for signed-in owners, and the public view anyone with a link
-// (or, for a restricted link, only its owner) can open.
+// (or, for a restricted link, only its owner) can open. File requests are share records too
+// (type 'request'), with their own public upload route in file-requests.js; they never list
+// or serve anything.
 
 const fs = require('fs');
 const path = require('path');
@@ -17,12 +19,14 @@ const shareStore = require('../stores/share-store');
 const userStore = require('../stores/user-store');
 const { isValidItemName, resolveInside, uniqueEntryNames } = require('../files/paths');
 const { sendUserFile, applyUserContentHeaders } = require('../files/user-content');
-const { str, assertReadable, resolveSelection, countDownloadBytes } = require('./helpers');
+const { str, assertReadable, assertWritable, resolveSelection, countDownloadBytes } = require('./helpers');
+const { fileRequestRoutes, sweepRequestPartials } = require('./file-requests');
 
 const form = multer({ limits: { fields: 20, fieldSize: 64 * 1024, files: 0, parts: 30 } }).none();
 const unlockJson = express.json({ limit: '4kb' });
 
 const PASSWORD_MIN_LENGTH = 6;
+const MESSAGE_MAX_LENGTH = 500;
 const PASSWORD_MAX_BYTES = 72; // bcrypt ignores everything past 72 bytes
 const MAX_EXPIRY_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 const UNLOCK_COOKIE = 'velocity.share';
@@ -40,6 +44,10 @@ function ownerShare(rec) {
         expired: shareStore.isExpired(rec),
         hasPassword: !!rec.passwordHash,
         url: `/share/${rec.token}`,
+        ...(rec.type === 'request' && {
+            message: rec.message || '',
+            received: rec.received || { files: 0, bytes: 0, lastAt: null },
+        }),
     };
 }
 
@@ -81,9 +89,9 @@ function unlockCookieOptions(req, rec) {
 function gateShare(req, rec) {
     if (!rec) return [404, 'not_found'];
     if (shareStore.isExpired(rec)) return [410, 'expired'];
-    // 'restricted' means the owner only; any other signed-in account is a stranger.
+    // 'restricted' means the owner only (for a request: paused); any other signed-in account is a stranger.
     const isOwner = shareStore.isOwner(rec, req.session.userId);
-    if (rec.access !== 'public' && !isOwner) return [403, 'login_required'];
+    if (rec.access !== 'public' && !isOwner) return [403, rec.type === 'request' ? 'paused' : 'login_required'];
     if (rec.passwordHash && !isOwner && !isUnlocked(req, rec)) return [401, 'password_required'];
     return null;
 }
@@ -91,6 +99,8 @@ function gateShare(req, rec) {
 // Sends the error response itself and returns null on failure.
 function resolveShare(req, res) {
     const rec = shareStore.get(str(req.params.token));
+    // A request's folder is for uploading into, never for looking at.
+    if (rec && rec.type === 'request') { res.status(404).json({ error: 'not_found' }); return null; }
     const refused = gateShare(req, rec);
     if (refused) { res.status(refused[0]).json({ error: refused[1] }); return null; }
     // A link can't outlive its owner's access. Checked per view, so reinstating the
@@ -111,6 +121,24 @@ function resolveShare(req, res) {
     const root = drives.getSafePathForUser(path.join(rec.path, rec.name), rec.drive, rec.ownerId);
     if (!root || !fs.existsSync(root)) { res.status(404).json({ error: 'gone' }); return null; }
     return { rec, root };
+}
+
+// The folder a file request uploads into, or null once the refusal is sent. A request stops
+// taking files when its owner loses write access, exactly as a share stops opening.
+function resolveRequest(req, res) {
+    const rec = shareStore.get(str(req.params.token));
+    if (rec && rec.type !== 'request') { res.status(404).json({ error: 'not_found' }); return null; }
+    const refused = gateShare(req, rec);
+    if (refused) { res.status(refused[0]).json({ error: refused[1] }); return null; }
+    const owner = userStore.getById(rec.ownerId);
+    if (!owner || owner.status !== 'active' || !drives.canWriteDrive(rec.drive, owner)) {
+        res.status(404).json({ error: 'gone' }); return null;
+    }
+    const root = drives.getSafePathForUser(path.join(rec.path, rec.name), rec.drive, rec.ownerId);
+    let isDir = false;
+    try { isDir = !!root && fs.statSync(root).isDirectory(); } catch { /* gone */ }
+    if (!isDir) { res.status(404).json({ error: 'gone' }); return null; }
+    return { rec, owner, root };
 }
 
 // Returns null if the subpath would escape the share (lexically or through a link) or
@@ -147,8 +175,15 @@ function streamShareZip(res, fileName, fill) {
     archive.finalize().catch(() => { /* surfaced via 'error' above */ });
 }
 
-function parseShareChanges(body) {
+function parseShareChanges(body, rec) {
     const changes = {};
+    if (body.message !== undefined) {
+        if (rec.type !== 'request') return { error: 'Only file requests have a message.' };
+        if (body.message !== null && typeof body.message !== 'string') return { error: 'The message must be text.' };
+        const message = (body.message || '').trim();
+        if (message.length > MESSAGE_MAX_LENGTH) return { error: `Keep the message under ${MESSAGE_MAX_LENGTH} characters.` };
+        changes.message = message || null;
+    }
     if (body.access !== undefined) {
         if (body.access !== 'public' && body.access !== 'restricted') return { error: 'Access must be public or restricted.' };
         changes.access = body.access;
@@ -188,7 +223,8 @@ async function shareLocation(rec, owner) {
         path: rec.items ? null : rec.path,
         itemNames: rec.items ? rec.items.map((it) => it.entryName) : undefined,
     };
-    if (!drives.canReadDrive(drive, owner)) return { ...location, available: false, unavailableReason: 'no_access' };
+    const canUse = rec.type === 'request' ? drives.canWriteDrive(drive, owner) : drives.canReadDrive(drive, owner);
+    if (!canUse) return { ...location, available: false, unavailableReason: 'no_access' };
     const targets = rec.items ? rec.items.map((it) => path.join(it.path, it.name)) : [path.join(rec.path, rec.name)];
     for (const target of targets) {
         const abs = drives.getSafePath(target, drive, owner);
@@ -201,19 +237,28 @@ async function shareLocation(rec, owner) {
 function shareRoutes() {
     const router = express.Router();
 
-    // Returns the existing link if the item is already shared.
+    // Returns the existing link if the item is already shared. kind 'request' makes a file
+    // request for a folder instead of a link to view it.
     router.post('/share', form, (req, res) => {
         const name = str(req.body.name);
         const currentPath = str(req.body.path, '/') || '/';
         const driveId = str(req.body.drive, 'internal') || 'internal';
+        const isRequest = str(req.body.kind) === 'request';
         if (!name) return res.status(400).send('Item name not provided.');
         if (!isValidItemName(name)) return res.status(400).send('Invalid path.');
         if (!assertReadable(driveId, req, res)) return;
+        if (isRequest && !assertWritable(driveId, req, res)) return;
         const itemPath = drives.getSafePath(path.join(currentPath, name), driveId, req.user);
         if (!itemPath) return res.status(400).send('Invalid path.');
         let stats;
         try { stats = fs.statSync(itemPath); }
         catch { return res.status(404).send('Item not found.'); }
+        if (isRequest) {
+            if (!stats.isDirectory()) return res.status(400).send('Files can only be requested into a folder.');
+            const rec = shareStore.createRequest({ ownerId: req.user.id, name, path: currentPath, drive: driveId });
+            logger.info(`[Shares] File request ${rec.token} -> ${name} [IP: ${req.ip}]`);
+            return res.json({ share: ownerShare(rec) });
+        }
         const rec = shareStore.create({
             ownerId: req.user.id,
             name, path: currentPath, drive: driveId,
@@ -243,7 +288,8 @@ function shareRoutes() {
     router.get('/share', (req, res) => {
         const name = str(req.query.name);
         if (!name) return res.status(400).send('Item name not provided.');
-        const rec = shareStore.findByTarget(req.user.id, str(req.query.drive, 'internal') || 'internal', str(req.query.path, '/') || '/', name);
+        const kind = str(req.query.kind) === 'request' ? 'request' : 'view';
+        const rec = shareStore.findByTarget(req.user.id, str(req.query.drive, 'internal') || 'internal', str(req.query.path, '/') || '/', name, kind);
         res.json({ share: rec ? ownerShare(rec) : null });
     });
 
@@ -256,10 +302,11 @@ function shareRoutes() {
 
     // Changes only the fields sent: access, expiresAt (ISO or null), password (string, or null to remove).
     router.put('/share/:token', async (req, res) => {
-        if (!shareStore.isOwner(shareStore.get(req.params.token), req.user.id)) {
+        const existing = shareStore.get(req.params.token);
+        if (!shareStore.isOwner(existing, req.user.id)) {
             return res.status(404).send('Share not found.');
         }
-        const changes = parseShareChanges(req.body || {});
+        const changes = parseShareChanges(req.body || {}, existing);
         if (changes.error) return res.status(400).json({ error: 'invalid_setting', message: changes.error });
         if (typeof changes.password === 'string') {
             changes.passwordHash = await bcrypt.hash(changes.password, auth.BCRYPT_COST);
@@ -267,24 +314,30 @@ function shareRoutes() {
             changes.passwordHash = null;
         }
         const rec = shareStore.update(req.params.token, {
-            access: changes.access, expiresAt: changes.expiresAt, passwordHash: changes.passwordHash,
+            access: changes.access, expiresAt: changes.expiresAt, passwordHash: changes.passwordHash, message: changes.message,
         });
         if (!rec) return res.status(404).send('Share not found.');
         const summary = [
             changes.access !== undefined && `access ${rec.access}`,
             changes.expiresAt !== undefined && `expiry ${rec.expiresAt || 'none'}`,
             changes.passwordHash !== undefined && (rec.passwordHash ? 'password set' : 'password removed'),
+            changes.message !== undefined && (rec.message ? 'message set' : 'message removed'),
         ].filter(Boolean).join(', ');
         if (summary) logger.info(`[Shares] Link ${rec.token}: ${summary} [IP: ${req.ip}]`);
         res.json({ share: ownerShare(rec) });
     });
 
     router.delete('/share/:token', (req, res) => {
-        if (!shareStore.isOwner(shareStore.get(req.params.token), req.user.id)) {
+        const rec = shareStore.get(req.params.token);
+        if (!shareStore.isOwner(rec, req.user.id)) {
             return res.status(404).send('Share not found.');
         }
         const ok = shareStore.remove(req.params.token);
         if (!ok) return res.status(404).send('Share not found.');
+        // Its visitors can't finish what they started, so their partial files go now.
+        if (rec.type === 'request') {
+            sweepRequestPartials({ rec, maxAgeMs: 0 }).catch((e) => logger.warn(`[Requests] Cleanup failed: ${e.message}`));
+        }
         logger.info(`[Shares] Link ${req.params.token} revoked [IP: ${req.ip}]`);
         res.json({ success: true });
     });
@@ -297,6 +350,10 @@ function publicShareRoutes() {
     const router = express.Router();
 
     router.get('/:token', (req, res) => {
+        if (shareStore.get(str(req.params.token))?.type === 'request') {
+            const r = resolveRequest(req, res); if (!r) return;
+            return res.json({ name: r.rec.name, type: 'request', message: r.rec.message || '', expiresAt: r.rec.expiresAt || null });
+        }
         const r = resolveShare(req, res); if (!r) return;
         const name = r.entries ? `${r.entries.length} ${r.entries.length === 1 ? 'item' : 'items'}` : r.rec.name;
         res.json({ name, type: r.rec.type, access: r.rec.access, expiresAt: r.rec.expiresAt || null });
@@ -322,6 +379,8 @@ function publicShareRoutes() {
         res.cookie(UNLOCK_COOKIE, unlockProof(rec), unlockCookieOptions(req, rec));
         res.json({ success: true });
     });
+
+    router.use(fileRequestRoutes(resolveRequest));
 
     router.get('/:token/list', async (req, res) => {
         const r = resolveShare(req, res); if (!r) return;

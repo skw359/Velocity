@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiListShares, apiRevokeShare } from '../api/fetch';
-import { formatDate } from '../utils/format';
+import { formatBytes, formatDate } from '../utils/format';
 import { copyText } from '../utils/clipboard';
 import ShareModal from './modals/ShareModal';
 import ConfirmModal from './modals/ConfirmModal';
@@ -16,7 +16,18 @@ function location(share) {
 }
 
 function unavailableLabel(share) {
-  return share.unavailableReason === 'no_access' ? 'no drive access' : 'item missing';
+  if (share.unavailableReason === 'no_access') return share.type === 'request' ? 'drive is read-only' : 'no drive access';
+  return share.type === 'request' ? 'folder missing' : 'item missing';
+}
+
+function accessLabel(share) {
+  if (share.type === 'request') return share.access === 'public' ? 'accepting files' : 'paused';
+  return share.access === 'public' ? 'anyone with the link' : 'only you';
+}
+
+function receivedSummary(share) {
+  const { files = 0, bytes = 0 } = share.received || {};
+  return files ? `${files} file${files === 1 ? '' : 's'} received (${formatBytes(bytes)})` : 'Nothing received yet';
 }
 
 export default function SharesPanel({ active }) {
@@ -71,7 +82,9 @@ export default function SharesPanel({ active }) {
 
   const handleRemove = (share) => ask({
     title: 'Remove link',
-    message: <>Remove the link to <span className="modal-filename">{share.name}</span>? Anyone who has it will no longer be able to open it.</>,
+    message: share.type === 'request'
+      ? <>Remove the file request for <span className="modal-filename">{share.name}</span>? Nobody will be able to upload through it, and uploads still in progress stop. Files already received stay in the folder.</>
+      : <>Remove the link to <span className="modal-filename">{share.name}</span>? Anyone who has it will no longer be able to open it.</>,
     confirmLabel: 'Remove link',
     onConfirm: () => removeShare(share),
   });
@@ -105,7 +118,7 @@ export default function SharesPanel({ active }) {
 
         {shares === null && <p className="settings-note">Loading…</p>}
         {shares && shares.length === 0 && (
-          <p className="settings-note">You haven't shared anything yet. To share a file or folder, open its menu and choose Share.</p>
+          <p className="settings-note">You haven't shared anything yet. To share a file or folder, open its menu and choose Share. To let people send you files, open a folder's menu and choose Request files.</p>
         )}
 
         {expired.length > 0 && (
@@ -126,13 +139,15 @@ export default function SharesPanel({ active }) {
               <span className="settings-account-name">
                 {share.name}
                 {share.type === 'folder' && <span className="settings-account-tag">folder</span>}
-                <span className="settings-account-tag">{share.access === 'public' ? 'anyone with the link' : 'only you'}</span>
+                {share.type === 'request' && <span className="settings-account-tag">file request</span>}
+                <span className={`settings-account-tag${share.type === 'request' && share.access !== 'public' ? ' settings-account-tag-off' : ''}`}>{accessLabel(share)}</span>
                 {share.hasPassword && <span className="settings-account-tag">password</span>}
                 {share.expired && <span className="settings-account-tag settings-account-tag-off">expired</span>}
                 {!share.available && <span className="settings-account-tag settings-account-tag-off">{unavailableLabel(share)}</span>}
               </span>
               <span className="settings-description">
                 {location(share)}
+                {share.type === 'request' && ` · ${receivedSummary(share)}`}
                 {' · '}Created {formatDate(share.createdAt)}
                 {share.expiresAt && ` · ${share.expired ? 'Expired' : 'Expires'} ${formatDate(share.expiresAt)}`}
               </span>

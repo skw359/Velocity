@@ -16,7 +16,7 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 const ITEMS_PER_PAGE = 100;
 
-export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
+export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onRequestFiles, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
 
@@ -176,6 +176,9 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
       const isMass = count > 1 && state.selectedItems.has(selectionKey(path, name));
       const suffix = isMass ? ` ${count} items` : '';
       if (!isMass) entries.push({ icon: 'share', label: 'Share', onSelect: () => onShare(name, type, path, drive) });
+      if (!isMass && type === 'folder' && !readOnly) {
+        entries.push({ icon: 'request', label: 'Request files', onSelect: () => onRequestFiles(name, path, drive) });
+      }
       entries.push({
         icon: 'download',
         label: `Download${suffix}`,
@@ -264,6 +267,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
               onMoveItems={onMoveItems}
               onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
               onShare={onShare}
+              onRequestFiles={onRequestFiles}
               readOnly={readOnly}
             />
           ))}
@@ -326,6 +330,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
               onMoveItems={onMoveItems}
               onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
               onShare={onShare}
+              onRequestFiles={onRequestFiles}
               readOnly={readOnly}
             />
           ))}

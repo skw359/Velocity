@@ -44,6 +44,7 @@ module.exports = {
   APP_DIR,
   DATA_DIR,
   CONTENT_DIR: path.join(DATA_DIR, 'content'),
+  AVATAR_DIR: path.join(DATA_DIR, 'avatars'),
   DB_FILE: env.OPERATIONS_DB ? path.resolve(env.OPERATIONS_DB) : path.join(DATA_DIR, 'operations.db'),
   SHARES_FILE: path.join(DATA_DIR, 'shares.json'),
   BANDWIDTH_FILE: path.join(DATA_DIR, 'bandwidth-stats.json'),

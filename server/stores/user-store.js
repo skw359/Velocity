@@ -1,7 +1,7 @@
 // role: 'owner' for an install's first account, which administers the others; 'user' after.
 // id doubles as the storage namespace (content/u/<id>/), so it is deliberately not the username.
 
-const { db, tx, now, genId } = require('./db');
+const { db, tx, migrate, now, genId } = require('./db');
 const logger = require('../logger');
 
 db.exec(`
@@ -18,6 +18,12 @@ db.exec(`
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_lower ON users (usernameLower);
 `);
+
+// avatarAt: when the profile picture was last set, null without one. It versions the
+// picture's URL, so a browser never shows a stale cached copy.
+migrate([
+  'ALTER TABLE users ADD COLUMN avatarAt TEXT',
+]);
 
 // Names that clash with the app's routes or imply authority the account may not have.
 const RESERVED = new Set([
@@ -63,6 +69,7 @@ function publicShape(u) {
     externalDrives: u.externalDrives,
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt,
+    avatarAt: u.avatarAt || null,
   };
 }
 
@@ -134,6 +141,11 @@ function setExternalDrives(id, mode) {
   return getById(id);
 }
 
+function setAvatarAt(id, avatarAt) {
+  db.prepare(`UPDATE users SET avatarAt = ? WHERE id = ?`).run(avatarAt, id);
+  return getById(id);
+}
+
 function remove(id) {
   db.prepare(`DELETE FROM users WHERE id = ?`).run(id);
 }
@@ -150,5 +162,6 @@ module.exports = {
   touchLogin,
   setStatus,
   setExternalDrives,
+  setAvatarAt,
   remove,
 };

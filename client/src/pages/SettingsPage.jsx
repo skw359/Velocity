@@ -4,6 +4,7 @@ import {
   apiChangePassword, apiListAccounts, apiCreateAccount, apiResetAccountPassword,
   apiSetAccountStatus, apiSetAccountDrives, apiDeleteAccount,
   apiListAppPasswords, apiCreateAppPassword, apiRevokeAppPassword,
+  apiUploadAvatar, apiRemoveAvatar, avatarUrl,
 } from '../api/fetch';
 import DataUsage from '../components/DataUsage';
 import SharesPanel from '../components/SharesPanel';
@@ -11,6 +12,8 @@ import ConfirmModal from '../components/modals/ConfirmModal';
 import { useConfirm } from '../hooks/useConfirm';
 
 const DRIVE_LABEL = { none: 'No access', ro: 'Read only', rw: 'Read & write' };
+const AVATAR_TYPES = 'image/jpeg,image/png,image/webp,image/gif,image/avif';
+const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
 
 const SECTION_ICONS = {
   account: <><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>,
@@ -51,7 +54,7 @@ function SettingsSection({ id, title, description, children }) {
   );
 }
 
-export default function SettingsPage({ active, account }) {
+export default function SettingsPage({ active, account, onAccountChange }) {
   const headingRef = useRef(null);
   const [ask, confirmProps] = useConfirm(active);
   const navigate = useNavigate();
@@ -65,6 +68,12 @@ export default function SettingsPage({ active, account }) {
   const [pwConfirm, setPwConfirm] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState(null); // { ok, text }
+
+  const avatarInputRef = useRef(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState(null); // { ok, text }
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  const avatarSrc = avatarBroken ? null : avatarUrl(account);
 
   const isOwner = !!(account && account.role === 'owner');
   // null until first opened; after that a closed panel stays mounted, keeping its place.
@@ -212,6 +221,39 @@ export default function SettingsPage({ active, account }) {
     }
   };
 
+  const handleAvatarChosen = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarMsg(null);
+    if (file.size > AVATAR_MAX_BYTES) { setAvatarMsg({ ok: false, text: 'That picture is over 10 MB.' }); return; }
+    setAvatarBusy(true);
+    try {
+      const { account: updated } = await apiUploadAvatar(file);
+      setAvatarBroken(false);
+      onAccountChange?.(updated);
+      setAvatarMsg({ ok: true, text: 'Profile picture updated.' });
+    } catch (err) {
+      setAvatarMsg({ ok: false, text: err.message || 'Could not upload that picture.' });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarMsg(null);
+    setAvatarBusy(true);
+    try {
+      const { account: updated } = await apiRemoveAvatar();
+      onAccountChange?.(updated);
+      setAvatarMsg({ ok: true, text: 'Profile picture removed.' });
+    } catch (err) {
+      setAvatarMsg({ ok: false, text: err.message || 'Could not remove your picture.' });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
   const handleChangePassword = async () => {
     setPwMsg(null);
     if (pwNew.length < 8) { setPwMsg({ ok: false, text: 'New password must be at least 8 characters.' }); return; }
@@ -345,10 +387,26 @@ export default function SettingsPage({ active, account }) {
         </nav>
 
         <div className="settings-main">
-          <SettingsSection id="account" title="Account" description="Who you are signed in as, and your password.">
+          <SettingsSection id="account" title="Account" description="Who you are signed in as, your profile picture, and your password.">
             {account && (
               <div className="settings-row settings-profile">
-                <span className="settings-avatar" aria-hidden="true">{account.username.slice(0, 1).toUpperCase()}</span>
+                <button
+                  type="button" className="settings-avatar settings-avatar-button"
+                  disabled={avatarBusy} aria-busy={avatarBusy}
+                  aria-label={account.avatarAt ? 'Change profile picture' : 'Upload a profile picture'}
+                  title={account.avatarAt ? 'Change picture' : 'Upload picture'}
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  {avatarSrc
+                    ? <img src={avatarSrc} alt="" onError={() => setAvatarBroken(true)} />
+                    : <span aria-hidden="true">{account.username.slice(0, 1).toUpperCase()}</span>}
+                  <span className="settings-avatar-overlay" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                    </svg>
+                  </span>
+                </button>
+                <input ref={avatarInputRef} type="file" accept={AVATAR_TYPES} hidden onChange={handleAvatarChosen} />
                 <div className="settings-row-info">
                   <span className="settings-account-name">
                     <span className="visually-hidden">Signed in as </span>
@@ -357,9 +415,18 @@ export default function SettingsPage({ active, account }) {
                   </span>
                   <span className="settings-description">
                     External drives: {DRIVE_LABEL[account.externalDrives] || account.externalDrives}
+                    {account.avatarAt && (
+                      <>
+                        {' · '}
+                        <button type="button" className="settings-text-link" disabled={avatarBusy} onClick={handleRemoveAvatar}>Remove picture</button>
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
+            )}
+            {avatarMsg && (
+              <p className={`settings-message settings-message-${avatarMsg.ok ? 'success' : 'error'}`} role="status">{avatarMsg.text}</p>
             )}
 
             {settingsRow(

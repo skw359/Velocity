@@ -2,9 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { apiGetShare, apiCreateShare, apiCreateSelectionShare, apiUpdateShare, apiRevokeShare } from '../../api/fetch';
 import { useModalTransition } from '../../hooks/useModalTransition';
 import { copyText } from '../../utils/clipboard';
-import { formatDate } from '../../utils/format';
+import { formatBytes, formatDate } from '../../utils/format';
+import { REQUEST_ICON } from '../icons';
 
 const PASSWORD_MIN_LENGTH = 6;
+const MESSAGE_MAX_LENGTH = 500;
 const EXPIRY_PRESETS = [
   { value: '1', label: 'In 1 day', days: 1 },
   { value: '7', label: 'In 7 days', days: 7 },
@@ -16,9 +18,16 @@ function localDateValue(date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function receivedText(received) {
+  if (!received?.files) return 'Nothing has been sent yet.';
+  const files = `${received.files} file${received.files === 1 ? '' : 's'}`;
+  return `${files} received so far (${formatBytes(received.bytes)}). The last arrived ${formatDate(received.lastAt)}.`;
+}
+
 // `items` ([{ name, path, drive }]) shares a multi-selection as one link instead of one item.
 // `initialShare` opens an existing link directly, skipping the lookup.
-export default function ShareModal({ show, name, type, path, drive, items, initialShare, onClose, onChanged }) {
+// kind 'request' makes or manages the folder's file request: a link to upload into it.
+export default function ShareModal({ show, name, type, path, drive, items, kind = 'view', initialShare, onClose, onChanged }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -28,7 +37,9 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
   const [pickingDate, setPickingDate] = useState(false);
   const [editingPassword, setEditingPassword] = useState(false);
   const [password, setPassword] = useState('');
+  const [messageDraft, setMessageDraft] = useState(null);
   const copyTimer = useRef(null);
+  const isRequest = initialShare ? initialShare.type === 'request' : kind === 'request';
 
   const { mounted, visible } = useModalTransition(show);
 
@@ -42,12 +53,13 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
     setPickingDate(false);
     setEditingPassword(false);
     setPassword('');
+    setMessageDraft(null);
     if (items || initialShare) { setLoading(false); return; }
     setLoading(true);
     let cancelled = false;
     (async () => {
       try {
-        const { share } = await apiGetShare(name, path, drive);
+        const { share } = await apiGetShare(name, path, drive, kind);
         if (!cancelled) setShare(share);
       } catch (e) {
         if (!cancelled) console.error('Share lookup failed:', e);
@@ -56,7 +68,7 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
       }
     })();
     return () => { cancelled = true; };
-  }, [show, name, path, drive, items, initialShare]);
+  }, [show, name, path, drive, items, kind, initialShare]);
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
@@ -65,18 +77,18 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
   const fullUrl = share ? `${window.location.origin}${share.url}` : '';
   const isPublic = share?.access === 'public';
   const displayName = initialShare ? initialShare.name : items ? `${items.length} items` : name;
-  const kind = initialShare ? initialShare.type : items ? 'selection' : type;
-  const noun = kind === 'selection' ? 'items' : kind === 'folder' ? 'folder' : 'file';
-  const these = kind === 'selection' ? 'these' : 'this';
+  const itemKind = initialShare ? initialShare.type : items ? 'selection' : type;
+  const noun = itemKind === 'selection' ? 'items' : itemKind === 'file' ? 'file' : 'folder';
+  const these = itemKind === 'selection' ? 'these' : 'this';
 
   const handleCreate = async () => {
     setBusy(true);
     try {
-      const { share } = items ? await apiCreateSelectionShare(items) : await apiCreateShare(name, path, drive);
+      const { share } = items ? await apiCreateSelectionShare(items) : await apiCreateShare(name, path, drive, kind);
       setShare(share);
       onChanged?.();
     } catch (e) {
-      alert(e.message || 'Could not create share link.');
+      alert(e.message || (isRequest ? 'Could not create the file request.' : 'Could not create share link.'));
     } finally {
       setBusy(false);
     }
@@ -161,6 +173,14 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
     }
   };
 
+  const savedMessage = share?.message || '';
+  const messageValue = messageDraft ?? savedMessage;
+
+  const handleSaveMessage = async (e) => {
+    e.preventDefault();
+    if (await applyChange({ message: messageValue.trim() || null })) setMessageDraft(null);
+  };
+
   const handleRevoke = async () => {
     setBusy(true);
     try {
@@ -187,15 +207,21 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
     <div className={`modal-overlay${visible ? ' show' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="share-modal">
         <div className="file-modal-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="18" cy="5" r="3"></circle>
-            <circle cx="6" cy="12" r="3"></circle>
-            <circle cx="18" cy="19" r="3"></circle>
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-          </svg>
+          {isRequest ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {REQUEST_ICON}
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+          )}
         </div>
-        <h3 className="modal-title">Share</h3>
+        <h3 className="modal-title">{isRequest ? 'Request files' : 'Share'}</h3>
         <p className="share-subtitle">{displayName}</p>
 
         {loading ? (
@@ -203,12 +229,14 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
         ) : !share ? (
           <>
             <p className="share-status">
-              Create a link to share {these} {noun}. You control who can open it.
+              {isRequest
+                ? "Create a link that lets anyone upload files into this folder. They won't see what's already in it."
+                : `Create a link to share ${these} ${noun}. You control who can open it.`}
             </p>
             <div className="modal-buttons">
               <button className="modal-button modal-button-cancel" disabled={busy} onClick={onClose}>Cancel</button>
               <button className="modal-button modal-button-delete" disabled={busy} onClick={handleCreate}>
-                {busy ? 'Creating…' : 'Create share link'}
+                {busy ? 'Creating…' : isRequest ? 'Create request link' : 'Create share link'}
               </button>
             </div>
           </>
@@ -227,21 +255,51 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
               </button>
             </div>
 
+            {isRequest && <p className="share-received">{receivedText(share.received)}</p>}
+
             <div className="share-options">
               <div className="share-access-row">
                 <div className="share-access-info">
-                  <span className="share-access-label">Anyone with the link can view</span>
+                  <span className="share-access-label">{isRequest ? 'Accepting files' : 'Anyone with the link can view'}</span>
                   <span className="share-access-desc">
-                    {isPublic
-                      ? `Anyone with this link can open and view ${these} ${noun}, no account needed.`
-                      : `Only you can open this link while signed in. Turn on to let anyone view ${these} ${noun}.`}
+                    {isRequest
+                      ? isPublic
+                        ? "Anyone with this link can upload into this folder, no account needed. They can't see what's in it, and nothing already there gets replaced."
+                        : "Paused. Visitors are told this link isn't taking files right now."
+                      : isPublic
+                        ? `Anyone with this link can open and view ${these} ${noun}, no account needed.`
+                        : `Only you can open this link while signed in. Turn on to let anyone view ${these} ${noun}.`}
                   </span>
                 </div>
                 <label className="toggle-switch">
-                  <input type="checkbox" checked={isPublic} disabled={saving} onChange={handleToggleAccess} aria-label="Anyone with the link can view" />
+                  <input type="checkbox" checked={isPublic} disabled={saving} onChange={handleToggleAccess} aria-label={isRequest ? 'Accepting files' : 'Anyone with the link can view'} />
                   <span className="toggle-slider"></span>
                 </label>
               </div>
+
+              {isRequest && (
+                <form className="share-access-row share-option-stack" onSubmit={handleSaveMessage}>
+                  <div className="share-access-info">
+                    <span className="share-access-label">Message</span>
+                    <span className="share-access-desc">Shown above the upload box, for example what to send and by when.</span>
+                  </div>
+                  <textarea
+                    className="share-link-input share-message-input"
+                    aria-label="Message for visitors"
+                    placeholder="Optional"
+                    maxLength={MESSAGE_MAX_LENGTH}
+                    rows={3}
+                    value={messageValue}
+                    disabled={saving}
+                    onChange={(e) => setMessageDraft(e.target.value)}
+                  />
+                  {messageValue.trim() !== savedMessage && (
+                    <button className="share-copy-btn share-message-save" type="submit" disabled={saving}>
+                      {saving ? 'Saving…' : 'Save message'}
+                    </button>
+                  )}
+                </form>
+              )}
 
               <div className="share-access-row share-option-stack">
                 <div className="share-option-head">
@@ -274,8 +332,8 @@ export default function ShareModal({ show, name, type, path, drive, items, initi
                     <span className="share-access-label">Require a password</span>
                     <span className="share-access-desc">
                       {share.hasPassword
-                        ? "Visitors must enter the password before they see anything. You don't need it."
-                        : 'Ask visitors for a password before they see anything.'}
+                        ? `Visitors must enter the password before they ${isRequest ? 'can upload' : 'see anything'}. You don't need it.`
+                        : `Ask visitors for a password before they ${isRequest ? 'can upload' : 'see anything'}.`}
                     </span>
                   </div>
                   <label className="toggle-switch">

@@ -20,6 +20,7 @@ network_stats.csv
 
 # User data and generated files
 content/
+avatars/
 converted/
 uploads/
 logs/

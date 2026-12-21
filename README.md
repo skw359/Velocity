@@ -25,6 +25,7 @@ It runs on Windows and Linux.
 - Preview images, video, audio, PDFs, and code in the browser.
 - Edit text and code files in the browser.
 - Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** in Settings lists every link you have made so you can change or remove it.
+- Request files: a link that lets anyone upload into one of your folders without an account and without seeing what's already in it. Uploads resume after a dropped connection, never replace an existing file, and go into a folder named after the sender if they give their name. A request can have a message, an expiry date and a password, can be paused, and shows in **Shared links** with how many files have come in. Open a folder's menu and choose **Request files**.
 - Open your storage as a network drive over WebDAV (Windows Explorer, macOS Finder, rclone, phone apps), signed in with app passwords made in **Settings**. Deleted and replaced files go to the trash there too.
 - Live widgets for storage and CPU use, and lifetime upload and download totals in **Settings**.
 - Progress tracking for long operations like large copies.

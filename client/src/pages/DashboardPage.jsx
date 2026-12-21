@@ -46,7 +46,7 @@ function commonFolder(paths) {
 
 const PAGE_TITLES = { settings: 'Settings', trash: 'Trash', disk: 'Disk usage' };
 
-function DashboardContent({ account }) {
+function DashboardContent({ account, onAccountChange }) {
   const isSettingsPage = !!useMatch('/app/settings');
   const isTrashPage = !!useMatch('/app/trash');
   const isDiskPage = !!useMatch('/app/disk');
@@ -584,7 +584,7 @@ function DashboardContent({ account }) {
         <LongOpStatusBar />
         {/* Retain every view so navigation preserves search and transfers. */}
         <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!settingsVisible}>
-          <SettingsPage account={account} active={settingsVisible && !pageFading} />
+          <SettingsPage account={account} onAccountChange={onAccountChange} active={settingsVisible && !pageFading} />
         </div>
         <div className={`content settings-content${pageFading ? ' fading' : ''}`} hidden={!trashVisible}>
           <TrashPage active={trashVisible && !pageFading} onChanged={handleOpComplete} />
@@ -622,6 +622,7 @@ function DashboardContent({ account }) {
             onRename={(name, path, drive) => setRenameModal({ show: true, name, path, drive })}
             onInfo={(name, path, drive) => setInfoModal({ show: true, name, path, drive })}
             onShare={(name, type, path, drive) => setShareModal({ show: true, name, type, path, drive })}
+            onRequestFiles={(name, path, drive) => setShareModal({ show: true, name, type: 'folder', path, drive, kind: 'request' })}
             onMoveItems={handleItemsDropped}
             onRefresh={loadFiles}
             onRefreshStorage={loadStorageInfo}
@@ -698,12 +699,12 @@ function DashboardContent({ account }) {
   );
 }
 
-export default function DashboardPage({ account }) {
+export default function DashboardPage({ account, onAccountChange }) {
   return (
     <AppProvider>
       <StatsProvider>
         <QuickAccessProvider>
-          <DashboardContent account={account} />
+          <DashboardContent account={account} onAccountChange={onAccountChange} />
         </QuickAccessProvider>
       </StatsProvider>
     </AppProvider>

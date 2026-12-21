@@ -1,7 +1,10 @@
 // access: 'restricted' opens only for the owner's session; 'public' for anyone with the link.
 // type 'selection' records share several items (rec.items) and have no path/name of their own.
-// One share per (owner, drive, path, name). The owner is in the key so two accounts sharing
-// the same relative path can't collapse onto one token and manage each other's link.
+// type 'request' records are file requests: a folder that visitors can upload into but never
+// see. For them 'restricted' means paused.
+// One share per (owner, drive, path, name, kind), kind being 'request' or 'view'. The owner
+// is in the key so two accounts sharing the same relative path can't collapse onto one token
+// and manage each other's link.
 
 const fs = require('fs');
 const crypto = require('crypto');
@@ -45,10 +48,14 @@ function targetKey(ownerId, drive, p, name) {
   return `${ownerId || '-'}::${drive || 'internal'}::${cleanPath}::${name}`;
 }
 
-function findByTarget(ownerId, drive, p, name) {
+function kindOf(rec) {
+  return rec.type === 'request' ? 'request' : 'view';
+}
+
+function findByTarget(ownerId, drive, p, name, kind = 'view') {
   const key = targetKey(ownerId, drive, p, name);
   for (const rec of shares.values()) {
-    if (!rec.items && targetKey(rec.ownerId, rec.drive, rec.path, rec.name) === key) return rec;
+    if (!rec.items && kindOf(rec) === kind && targetKey(rec.ownerId, rec.drive, rec.path, rec.name) === key) return rec;
   }
   return null;
 }
@@ -69,6 +76,10 @@ function isOwner(rec, userId) {
 
 function listByOwner(ownerId) {
   return [...shares.values()].filter((r) => r.ownerId === ownerId);
+}
+
+function listRequests() {
+  return [...shares.values()].filter((r) => r.type === 'request');
 }
 
 function insert(fields) {
@@ -96,6 +107,21 @@ function create({ ownerId, name, path: p, drive, type, access }) {
   });
 }
 
+// Starts accepting files: the owner asked for an upload link, so a paused one would only confuse.
+function createRequest({ ownerId, name, path: p, drive }) {
+  const existing = findByTarget(ownerId, drive, p, name, 'request');
+  if (existing) return existing;
+  return insert({
+    ownerId: ownerId || null,
+    name,
+    path: p == null ? '/' : p,
+    drive: drive || 'internal',
+    type: 'request',
+    access: 'public',
+    received: { files: 0, bytes: 0, lastAt: null },
+  });
+}
+
 // One link for several items on one drive. items: [{ name, path, entryName }], where
 // entryName is unique within the share and is the name viewers see.
 function createSelection({ ownerId, drive, items, access }) {
@@ -113,14 +139,23 @@ function createSelection({ ownerId, drive, items, access }) {
   });
 }
 
-function update(token, { access, expiresAt, passwordHash } = {}) {
+function update(token, { access, expiresAt, passwordHash, message } = {}) {
   const rec = shares.get(token);
   if (!rec) return null;
   if (access !== undefined) rec.access = access === 'public' ? 'public' : 'restricted';
   if (expiresAt !== undefined) rec.expiresAt = expiresAt || null;
   if (passwordHash !== undefined) rec.passwordHash = passwordHash || null;
+  if (message !== undefined) rec.message = message || null;
   persist();
   return rec;
+}
+
+function noteReceived(token, bytes) {
+  const rec = shares.get(token);
+  if (!rec) return;
+  const prev = rec.received || { files: 0, bytes: 0 };
+  rec.received = { files: prev.files + 1, bytes: prev.bytes + bytes, lastAt: new Date().toISOString() };
+  persist();
 }
 
 function isExpired(rec, now = Date.now()) {
@@ -136,6 +171,6 @@ function remove(token) {
 load();
 
 module.exports = {
-  get, create, createSelection, findByTarget, update, remove,
-  isOwner, isExpired, listByOwner,
+  get, create, createSelection, createRequest, findByTarget, update, noteReceived, remove,
+  isOwner, isExpired, listByOwner, listRequests,
 };

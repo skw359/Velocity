@@ -1,9 +1,10 @@
 import { useRef, useEffect } from 'react';
 import { archiveExtensions } from '../utils/format';
-import { PIN_ICON, UNPIN_ICON } from './icons';
+import { PIN_ICON, UNPIN_ICON, REQUEST_ICON } from './icons';
 
-// onTogglePin is given for folders only; pinned says which way it goes.
-export default function FileActions({ type, extension, open, onToggle, onClose, onShare, onDownload, onInfo, pinned, onTogglePin, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onRename, onDelete }) {
+// onTogglePin is given for folders only; pinned says which way it goes. onRequestFiles is given
+// for folders the account can write to.
+export default function FileActions({ type, extension, open, onToggle, onClose, onShare, onRequestFiles, onDownload, onInfo, pinned, onTogglePin, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onRename, onDelete }) {
   const containerRef = useRef(null);
   const isArchive = archiveExtensions.includes(extension) && type === 'file';
 
@@ -42,6 +43,14 @@ export default function FileActions({ type, extension, open, onToggle, onClose, 
             </svg>
             Share
           </div>
+          {onRequestFiles && (
+            <div className="add-menu-item actions-menu-item" onClick={() => { onClose(); onRequestFiles(); }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                {REQUEST_ICON}
+              </svg>
+              Request files
+            </div>
+          )}
           <div className="add-menu-item actions-menu-item" onClick={() => { onClose(); onDownload(); }}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>

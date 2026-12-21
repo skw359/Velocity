@@ -312,21 +312,25 @@ export async function apiLogin(username, password) {
   return res.json();
 }
 
-// Returns { share: {...} | null }.
-export async function apiGetShare(name, path, drive) {
-  const res = await fetchWithAuthCheck(`/api/share?name=${encodeURIComponent(name)}&path=${encodeURIComponent(path)}&drive=${encodeURIComponent(drive)}`);
+// Returns { share: {...} | null }. kind 'request' looks up the folder's file request instead.
+export async function apiGetShare(name, path, drive, kind = 'view') {
+  const res = await fetchWithAuthCheck(`/api/share?name=${encodeURIComponent(name)}&path=${encodeURIComponent(path)}&drive=${encodeURIComponent(drive)}&kind=${kind}`);
   if (!res.ok) throw new Error('Failed to load share');
   return res.json();
 }
 
-// Creates the share link, or returns the existing one: { share }.
-export async function apiCreateShare(name, path, drive) {
+// Creates the share link (kind 'request': a file request for a folder), or returns the existing one: { share }.
+export async function apiCreateShare(name, path, drive, kind = 'view') {
   const formData = new FormData();
   formData.append('name', name);
   formData.append('path', path);
   formData.append('drive', drive);
+  formData.append('kind', kind);
   const res = await fetchWithAuthCheck('/api/share', { method: 'POST', body: formData });
-  if (!res.ok) throw new Error('Failed to create share link');
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.message || (kind === 'request' ? 'Could not create the file request.' : 'Failed to create share link'));
+  }
   return res.json();
 }
 
@@ -342,7 +346,8 @@ export async function apiCreateSelectionShare(items) {
   return res.json();
 }
 
-// changes: any of { access: 'public' | 'restricted', expiresAt: ISO | null, password: string | null }.
+// changes: any of { access: 'public' | 'restricted', expiresAt: ISO | null, password: string | null },
+// and for a file request message: string | null.
 export async function apiUpdateShare(token, changes) {
   const res = await fetchWithAuthCheck(`/api/share/${encodeURIComponent(token)}`, {
     method: 'PUT',
@@ -514,6 +519,28 @@ export async function apiSetAccountDrives(id, externalDrives) {
   });
   if (!res.ok) throw new Error('Could not change drive access.');
   return res.json();
+}
+
+export function avatarUrl(account) {
+  return account?.avatarAt ? `/api/account/avatar?v=${encodeURIComponent(account.avatarAt)}` : null;
+}
+
+export async function apiUploadAvatar(file) {
+  const res = await fetchWithAuthCheck('/api/account/avatar', {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Could not upload that picture.');
+  return data; // { account }
+}
+
+export async function apiRemoveAvatar() {
+  const res = await fetchWithAuthCheck('/api/account/avatar', { method: 'DELETE' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || 'Could not remove your picture.');
+  return data; // { account }
 }
 
 // Without deleteFiles, the account's files stay on disk.
