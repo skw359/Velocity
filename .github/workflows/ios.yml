@@ -34,12 +34,12 @@ jobs:
       - name: Unit tests in the simulator
         run: |
           device=$(xcrun simctl list devices available | grep -Eo 'iPhone[^(]*\([0-9A-F-]{36}\)' | head -1 | grep -Eo '[0-9A-F-]{36}')
-          xcodebuild test -project ios/Velocity.xcodeproj -scheme Velocity \
-            -destination "id=$device" CODE_SIGNING_ALLOWED=NO
+          cd ios/VelocityKit
+          xcodebuild test -scheme VelocityKit -destination "id=$device" CODE_SIGNING_ALLOWED=NO
 
   live:
     name: VelocityKit against a real server
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

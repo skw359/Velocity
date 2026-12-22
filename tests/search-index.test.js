@@ -152,6 +152,8 @@ test('moving a folder carries everything in it, with the text already read', asy
   assert.deepStrictEqual(await indexed('2024'), [`/${dir}/archive/albums/2024`]);
 
   await post('/api/rename', { oldName: 'archive', newName: 'vault 😀', path: `/${dir}`, drive: 'internal' });
+  // A scan of the renamed folder that is still running would miss what moves out of it, and drop its text.
+  assert.deepStrictEqual(await indexed('vault'), [`/${dir}/vault 😀`]);
   await move('albums', `/${dir}/vault 😀`, '/');
   assert.deepStrictEqual(await indexed('wild capybara'), ['/albums/2024/notes.txt']);
   await post('/api/delete', { name: 'albums', path: '/', drive: 'internal' });
