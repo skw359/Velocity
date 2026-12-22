@@ -1,5 +1,5 @@
 // onType gets the text on every change, onSearch when Enter asks for it now.
-export default function SearchBar({ searchInputRef, onSearch, onType }) {
+export default function SearchBar({ searchInputRef, placeholder, onSearch, onType, onFocus }) {
   return (
     <div className="search-container">
       <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -10,7 +10,8 @@ export default function SearchBar({ searchInputRef, onSearch, onType }) {
         type="search"
         id="search-input"
         ref={searchInputRef}
-        placeholder="Search everything..."
+        placeholder={placeholder}
+        onFocus={onFocus}
         autoComplete="off"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) onSearch(e.target.value.trim());

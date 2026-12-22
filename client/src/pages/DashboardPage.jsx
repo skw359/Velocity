@@ -11,8 +11,9 @@ import { usePasteUpload } from '../hooks/usePasteUpload';
 import { apiListFiles, apiGetDrives, apiCheckConflicts, apiDownloadMultiple } from '../api/fetch';
 import { cancelBackgroundTasks } from '../utils/requestQueue';
 import { saveBlob } from '../utils/download';
-import { isArchiveItem } from '../utils/format';
+import { isArchiveItem, joinPath } from '../utils/format';
 import { applyConflictResolutions, samePath } from '../utils/conflicts';
+import { driveTitle } from '../utils/drives';
 import Header from '../components/Header';
 import NavBar from '../components/NavBar';
 import Breadcrumb from '../components/Breadcrumb';
@@ -44,6 +45,7 @@ function commonFolder(paths) {
   return `/${common.join('/')}`;
 }
 
+const SCOPE_KEY = 'velocity-search-scope';
 // Typing pauses this long before it is searched for.
 const TYPING_PAUSE_MS = 200;
 const MIN_TYPED_CHARS = 2;
@@ -85,6 +87,7 @@ function DashboardContent({ account, onAccountChange }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [allDrives, setAllDrives] = useState(() => localStorage.getItem(SCOPE_KEY) !== 'drive');
   // What was last searched for, so a pause that changed nothing isn't searched again.
   const searchedRef = useRef('');
   const typingTimerRef = useRef(null);
@@ -100,7 +103,7 @@ function DashboardContent({ account, onAccountChange }) {
   const [fileModal, setFileModal] = useState(false);
   const [renameModal, setRenameModal] = useState({ show: false, name: '', path: '', drive: 'internal' });
   const [infoModal, setInfoModal] = useState({ show: false, name: '', path: '', drive: 'internal' });
-  const [previewModal, setPreviewModal] = useState({ show: false, name: '', path: '' });
+  const [previewModal, setPreviewModal] = useState({ show: false, name: '', path: '', drive: 'internal' });
   const [shareModal, setShareModal] = useState({ show: false, name: '', type: 'file', path: '', drive: 'internal' });
   const [conflictModal, setConflictModal] = useState({ show: false, conflicts: [], entries: [], existingNames: [], drive: 'internal', path: '/' });
   const [transferConflict, setTransferConflict] = useState({ show: false, conflicts: [], mode: 'copy', items: [], destPath: '/', destDrive: 'internal', fromBar: false, autoDecisions: {} });
@@ -121,9 +124,14 @@ function DashboardContent({ account, onAccountChange }) {
     showOpError('Search failed', message);
   }, [endSearch, showOpError]);
 
+  const onSearchComplete = useCallback((failed) => {
+    endSearch();
+    if (failed) showOpError('Some drives could not be searched', failed.map(id => driveTitle(state.availableDrives, id)).join(', '));
+  }, [endSearch, showOpError, state.availableDrives]);
+
   const { startSearch, stopSearch } = useWebSocket({
     onSearchResults,
-    onSearchComplete: endSearch,
+    onSearchComplete,
     onSearchError,
   });
 
@@ -228,7 +236,7 @@ function DashboardContent({ account, onAccountChange }) {
 
   const { addEntries: uploadEntries } = useUpload(refreshAfterUpload);
 
-  const performSearch = useCallback((query) => {
+  const performSearch = useCallback((query, everywhere = allDrives) => {
     clearTimeout(typingTimerRef.current);
     if (!query) {
       loadFiles();
@@ -242,13 +250,13 @@ function DashboardContent({ account, onAccountChange }) {
     dispatch({ type: 'SET_SELECTED_ITEMS', payload: new Map() });
     dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: -1 });
 
-    const connected = startSearch(query, state.currentDrive);
+    const connected = startSearch(query, state.currentDrive, everywhere);
     clearTimeout(slowSearchTimerRef.current);
     slowSearchTimerRef.current = setTimeout(() => {
       const message = connected ? `Searching for '${query}'...` : 'Search is reconnecting...';
       dispatch({ type: 'SET_LOCAL_OP', payload: { key: 'search', message, showCancel: false, showUploadInfo: false } });
     }, SLOW_SEARCH_MS);
-  }, [dispatch, state.currentDrive, startSearch, loadFiles]);
+  }, [dispatch, state.currentDrive, allDrives, startSearch, loadFiles]);
 
   // A pause can outlast the render its search was typed in.
   const performSearchRef = useRef(performSearch);
@@ -263,10 +271,13 @@ function DashboardContent({ account, onAccountChange }) {
     }
   }, []);
 
-  const navigateToFolder = useCallback((folderName, basePath) => {
-    const path = basePath || state.currentPath;
-    dispatch({ type: 'SET_PATH', payload: path === '/' ? `/${folderName}` : `${path}/${folderName}` });
-  }, [state.currentPath, dispatch]);
+  const changeSearchScope = (everywhere) => {
+    if (everywhere === allDrives) return;
+    setAllDrives(everywhere);
+    localStorage.setItem(SCOPE_KEY, everywhere ? 'all' : 'drive');
+    // What is typed may be newer than what was last searched for.
+    performSearch(searchInputRef.current?.value.trim() || searchQuery, everywhere);
+  };
 
   // A finished operation may have changed the current folder, so refresh the view.
   const handleOpComplete = useCallback(() => {
@@ -281,6 +292,11 @@ function DashboardContent({ account, onAccountChange }) {
   // refreshAfterUpload is defined before useOperations (it feeds useUpload), so it
   // reaches the refresher through a ref.
   useEffect(() => { refreshOperationsRef.current = refreshOperations; }, [refreshOperations]);
+
+  // Drives may have been plugged in or removed since the page loaded.
+  const refreshDrives = useCallback(() => {
+    apiGetDrives().then((drives) => dispatch({ type: 'SET_DRIVES', payload: drives }), () => {});
+  }, [dispatch]);
 
   useEffect(() => {
     (async () => {
@@ -299,9 +315,11 @@ function DashboardContent({ account, onAccountChange }) {
   }, [state.currentPath, state.currentDrive]);
 
   const switchDrive = useCallback((driveId) => {
+    // Already at its root: nothing would change, so leave a search by reloading.
+    if (state.isSearchMode && driveId === state.currentDrive && state.currentPath === '/') loadFiles();
     dispatch({ type: 'SET_DRIVE', payload: driveId });
     loadStorageInfo(driveId);
-  }, [dispatch, loadStorageInfo]);
+  }, [dispatch, loadStorageInfo, loadFiles, state.isSearchMode, state.currentDrive, state.currentPath]);
 
   const navigateToPath = useCallback((path) => {
     dispatch({ type: 'SET_PATH', payload: path });
@@ -313,12 +331,22 @@ function DashboardContent({ account, onAccountChange }) {
     navigate('/app');
   }, [state.currentDrive, switchDrive, navigateToPath, navigate]);
 
-  const openPreview = useCallback((name, path) => {
-    setPreviewModal({ show: true, name, path });
-    recordOpened(state.currentDrive, path, name);
-  }, [state.currentDrive, recordOpened]);
+  const openPreview = useCallback((name, path, drive) => {
+    setPreviewModal({ show: true, name, path, drive });
+    recordOpened(drive, path, name);
+  }, [recordOpened]);
 
   const isCurrentFolder = (drive, path) => drive === state.currentDrive && path === state.currentPath;
+
+  const openFolder = (name, basePath, drive) => {
+    const path = joinPath(basePath, name);
+    if (isCurrentFolder(drive, path)) {
+      loadFiles(); // a search found the folder it was started in
+      return;
+    }
+    if (drive !== state.currentDrive) switchDrive(drive);
+    navigateToPath(path);
+  };
 
   const openPinnedFolder = (drive, path) => {
     // Already here: showInFiles would change nothing, so leave a search by reloading.
@@ -336,7 +364,7 @@ function DashboardContent({ account, onAccountChange }) {
   const openRecentFile = (drive, dir, name) => {
     navigate('/app');
     if (isCurrentFolder(drive, dir)) {
-      openPreview(name, dir);
+      openPreview(name, dir, drive);
       return;
     }
     pendingPreviewRef.current = { drive, dir, name, listing: state.fileData };
@@ -348,7 +376,7 @@ function DashboardContent({ account, onAccountChange }) {
     const pending = pendingPreviewRef.current;
     if (!pending || pending.listing === state.fileData) return;
     pendingPreviewRef.current = null;
-    if (pending.drive === state.currentDrive && pending.dir === state.currentPath) openPreview(pending.name, pending.dir);
+    if (pending.drive === state.currentDrive && pending.dir === state.currentPath) openPreview(pending.name, pending.dir, pending.drive);
   }, [state.fileData, state.currentDrive, state.currentPath, openPreview]);
 
   const processAndUploadEntries = useCallback(async (items) => {
@@ -503,14 +531,14 @@ function DashboardContent({ account, onAccountChange }) {
     prepareTransfer({ ...op, destPath: state.currentPath, destDrive: state.currentDrive, fromBar: true });
   }, [state.transferOp, state.currentPath, state.currentDrive, prepareTransfer]);
 
-  const handleItemsDropped = useCallback((items, destPath) => {
+  const handleItemsDropped = useCallback((items, destPath, destDrive) => {
     prepareTransfer({
       mode: 'move',
       items: items.map(({ name, path, drive }) => ({ name, sourcePath: path, sourceDrive: drive })),
       destPath,
-      destDrive: state.currentDrive,
+      destDrive,
     });
-  }, [state.currentDrive, prepareTransfer]);
+  }, [prepareTransfer]);
 
   const handleTransferConflictResolve = useCallback((decisions) => {
     setTransferConflict(prev => ({ ...prev, show: false }));
@@ -567,7 +595,8 @@ function DashboardContent({ account, onAccountChange }) {
   }, [state.selectedItems]);
 
   // One operation over the selected items `applies` keeps. Most types process each item in its
-  // own folder; a multi-item compress writes its one archive to destPath, the folder they share.
+  // own folder; a multi-item compress writes its one archive to destPath, the folder they share
+  // (those on the first item's drive, when they are on several).
   const runSelectionOp = useCallback(async (type, applies = () => true) => {
     const items = Array.from(state.selectedItems.values(), ({ name, path, drive, type }) => ({
       name,
@@ -576,9 +605,10 @@ function DashboardContent({ account, onAccountChange }) {
       itemType: type,
     })).filter(applies);
     if (items.length === 0) return;
-    const destPath = commonFolder(items.map(it => it.sourcePath));
+    const destDrive = items[0].sourceDrive;
+    const destPath = commonFolder(items.filter(it => it.sourceDrive === destDrive).map(it => it.sourcePath));
     try {
-      await startOperation({ type, destDrive: items[0].sourceDrive, destPath, items });
+      await startOperation({ type, destDrive, destPath, items });
       dispatch({ type: 'SET_SELECTED_ITEMS', payload: new Map() });
     } catch (e) {
       if (!e.handled) alert(e.message); // handled: shown in the long-op bar's spot
@@ -587,7 +617,8 @@ function DashboardContent({ account, onAccountChange }) {
 
   const openMassDelete = () => setDeleteModal({ show: true, name: '', path: '', drive: '', isMass: true });
   // Only external drives can be read-only; the server enforces it either way.
-  const readOnly = state.currentDrive !== 'internal' && account?.externalDrives === 'ro';
+  const isReadOnly = (drive) => drive !== 'internal' && account?.externalDrives === 'ro';
+  const hasSeveralDrives = state.availableDrives.length > 1;
 
   return (
     <>
@@ -599,6 +630,10 @@ function DashboardContent({ account, onAccountChange }) {
           searchInputRef={searchInputRef}
           onSearch={performSearch}
           onType={handleSearchTyping}
+          onSearchFocus={refreshDrives}
+          searchPlaceholder={!hasSeveralDrives ? 'Search everything...'
+            : allDrives ? 'Search all drives...'
+              : `Search ${driveTitle(state.availableDrives, state.currentDrive)}...`}
           onSwitchDrive={switchDrive}
           otherPage={!filesVisible}
           settingsPage={settingsVisible || diskVisible}
@@ -606,6 +641,8 @@ function DashboardContent({ account, onAccountChange }) {
         <Breadcrumb
           onNavigate={navigateToPath}
           onMoveItems={handleItemsDropped}
+          allDrives={allDrives}
+          onAllDrivesChange={changeSearchScope}
           isSearchMode={state.isSearchMode}
           searching={searching}
           searchResultCount={state.searchResultCount}
@@ -648,8 +685,9 @@ function DashboardContent({ account, onAccountChange }) {
           <FileList
             searchResults={searchResults}
             searching={searching}
+            showDrives={allDrives && hasSeveralDrives}
             startOperation={startOperation}
-            onNavigateFolder={navigateToFolder}
+            onNavigateFolder={openFolder}
             onPreview={openPreview}
             onDelete={(name, path, drive) => setDeleteModal({ show: true, name, path, drive, isMass: false })}
             onRename={(name, path, drive) => setRenameModal({ show: true, name, path, drive })}
@@ -663,7 +701,7 @@ function DashboardContent({ account, onAccountChange }) {
             onMassDownload={handleMassDownload}
             onPaste={handleTransferConfirm}
             onFocusSearch={() => { searchInputRef.current?.focus(); searchInputRef.current?.select(); }}
-            readOnly={readOnly}
+            isReadOnly={isReadOnly}
           />
         </div>
         {filesVisible && <FloatingActions

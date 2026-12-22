@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { formatBytes } from '../utils/format';
+import { driveTitle } from '../utils/drives';
 
 // Font Awesome classes (stylesheet served locally from /vendor/fontawesome).
 const DRIVE_ICON_CLASSES = {
@@ -30,7 +31,7 @@ export default function DriveSelector({ onSwitchDrive }) {
 
   const currentDriveObj = state.availableDrives.find(d => d.id === state.currentDrive);
   const iconClass = driveIconClass(currentDriveObj?.type);
-  const label = currentDriveObj?.label || 'Internal Storage';
+  const label = currentDriveObj?.label || driveTitle(state.availableDrives, state.currentDrive);
 
   return (
     <div className="drive-selector-container" ref={containerRef}>

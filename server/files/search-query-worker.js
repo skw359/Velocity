@@ -40,7 +40,7 @@ function collect(rows, deadline, keep) {
 }
 
 const newestFirst = (a, b) => b.mtime - a.mtime || a.id - b.id;
-const publicShape = ({ parent, name, kind }) => ({ path: parent, name, kind });
+const publicShape = ({ parent, name, kind, mtime }) => ({ path: parent, name, kind, mtime });
 
 // Names that start with the query, then names that contain it, then contents.
 function search({ key, query, limit }) {

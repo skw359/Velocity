@@ -10,13 +10,14 @@ import { formatBytes, formatDate, getFileExtension, imageExtensions, audioExtens
 import FileActions from './FileActions';
 import FileTypeIcon from './FileTypeIcon';
 
-export default function FileItem({ item, itemPath, drive, isSearch, focused, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, onRequestFiles, readOnly }) {
+// driveLabel is shown with the path when results come from more than one drive.
+export default function FileItem({ item, itemPath, drive, driveLabel, isSearch, focused, index, visibleItems, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onExtract, onCompress, onCopy, onCopyTo, onMoveTo, onMoveItems, onDownload, onShare, onRequestFiles, readOnly }) {
   const { state, dispatch } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
   const [actionsOpen, setActionsOpen] = useState(false);
 
   const extension = getFileExtension(item.name);
-  const rowKey = selectionKey(itemPath, item.name);
+  const rowKey = selectionKey(drive, itemPath, item.name);
   const isSelected = state.selectedItems.has(rowKey);
   const apiImagePath = childPath(itemPath, item.name);
 
@@ -37,7 +38,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
       (data) => {
         if (cancelled) return;
         setFetchedSize({ key: itemKey, text: formatBytes(data.size) });
-        dispatch({ type: 'UPDATE_FILE_SIZE', payload: { name: item.name, size: data.size } });
+        if (!isSearch) dispatch({ type: 'UPDATE_FILE_SIZE', payload: { name: item.name, size: data.size } });
       },
       (err) => {
         // Aborted by navigation/unmount: not a real failure.
@@ -46,7 +47,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
       }
     );
     return () => { cancelled = true; cancel(); };
-  }, [item.name, item.size, itemPath, drive, itemKey, dispatch]);
+  }, [item.name, item.size, itemPath, drive, itemKey, isSearch, dispatch]);
 
   // Thumbnails go through the background queue, never a bare <img src>, so a navigation can
   // abort them instead of leaving the next listing stuck behind them.
@@ -113,33 +114,33 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
         const rangeItem = visibleItems[i];
         if (rangeItem) {
           const rangePath = isSearch ? rangeItem.path : itemPath;
-          const key = selectionKey(rangePath, rangeItem.name);
+          const rangeDrive = isSearch ? rangeItem.drive : drive;
+          const key = selectionKey(rangeDrive, rangePath, rangeItem.name);
           if (isChecking) {
-            newSelected.set(key, { name: rangeItem.name, path: rangePath, drive, type: rangeItem.type });
+            newSelected.set(key, { name: rangeItem.name, path: rangePath, drive: rangeDrive, type: rangeItem.type });
           } else {
             newSelected.delete(key);
           }
         }
       }
     } else {
-      const key = selectionKey(itemPath, item.name);
       if (isChecking) {
-        newSelected.set(key, { name: item.name, path: itemPath, drive, type: item.type });
+        newSelected.set(rowKey, { name: item.name, path: itemPath, drive, type: item.type });
       } else {
-        newSelected.delete(key);
+        newSelected.delete(rowKey);
       }
     }
 
     dispatch({ type: 'SET_SELECTED_ITEMS', payload: newSelected });
     if (index !== undefined) dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: index });
-  }, [state.selectedItems, state.lastClickedIndex, isSelected, item.name, item.type, itemPath, drive, index, visibleItems, isSearch, dispatch]);
+  }, [state.selectedItems, state.lastClickedIndex, isSelected, rowKey, item.name, item.type, itemPath, drive, index, visibleItems, isSearch, dispatch]);
 
   const isGrid = state.viewMode === 'grid';
 
   const open = useCallback(() => {
-    if (item.type === 'folder') onNavigateFolder(item.name, itemPath);
-    else onPreview(item.name, itemPath);
-  }, [item.type, item.name, itemPath, onNavigateFolder, onPreview]);
+    if (item.type === 'folder') onNavigateFolder(item.name, itemPath, drive);
+    else onPreview(item.name, itemPath, drive);
+  }, [item.type, item.name, itemPath, drive, onNavigateFolder, onPreview]);
 
   // Grid view has no checkboxes: click selects, double click opens. The single click is
   // deferred so a double click can cancel it.
@@ -162,7 +163,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
     open();
   }, [isGrid, open]);
 
-  const { isDropTarget, dropHandlers } = useMoveTarget(apiImagePath, onMoveItems);
+  const { isDropTarget, dropHandlers } = useMoveTarget(drive, apiImagePath, onMoveItems);
 
   const handleDragStart = useCallback((e) => {
     const items = isSelected
@@ -194,7 +195,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
       data-drive={drive}
       draggable={!readOnly}
       onDragStart={handleDragStart}
-      {...(item.type === 'folder' && dropHandlers)}
+      {...(item.type === 'folder' && !readOnly && dropHandlers)}
     >
       <div className="selection-box">
         <label className="custom-checkbox-label" onClick={handleSelectionClick}>
@@ -216,7 +217,7 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
         <div className="file-icon">{iconHtml}</div>
         <div className="file-details">
           <span className="file-name">{item.name}</span>
-          {isSearch && <span className="search-result-path">in: {item.path}</span>}
+          {isSearch && <span className="search-result-path">in: {driveLabel && `${driveLabel} · `}{item.path}</span>}
           {item.snippet && <span className="search-result-snippet">{item.page ? `p. ${item.page}: ` : ''}…{item.snippet}…</span>}
         </div>
       </div>
@@ -242,9 +243,9 @@ export default function FileItem({ item, itemPath, drive, isSearch, focused, ind
         onInfo={handleInfoClick}
         pinned={isPinned(drive, apiImagePath)}
         onTogglePin={item.type === 'folder' ? () => togglePin(drive, apiImagePath) : undefined}
-        onExtract={() => onExtract(item.name, itemPath)}
-        onCompress={() => onCompress(item.name, item.type, itemPath)}
-        onCopy={() => onCopy(item.name, itemPath)}
+        onExtract={() => onExtract(item.name, itemPath, drive)}
+        onCompress={() => onCompress(item.name, item.type, itemPath, drive)}
+        onCopy={() => onCopy(item.name, itemPath, drive)}
         onCopyTo={() => onCopyTo(item.name, item.type, itemPath, drive)}
         onMoveTo={() => onMoveTo(item.name, item.type, itemPath, drive)}
         onRename={handleRenameClick}

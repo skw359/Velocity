@@ -190,7 +190,7 @@ function ask(type, args) {
   });
 }
 
-// { hits: [{ path, name, kind, snippet?, page? }], truncated, unread }, or null when this
+// { hits: [{ path, name, kind, mtime, snippet?, page? }], truncated, unread }, or null when this
 // drive has to be searched on disk. Hits may be gone from the disk by now, and `unread` is
 // the first page of the files whose contents aren't in the index yet: both are for the
 // caller to check.

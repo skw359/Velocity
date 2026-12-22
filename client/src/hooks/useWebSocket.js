@@ -2,11 +2,12 @@ import { useRef, useEffect, useCallback } from 'react';
 
 // Runs searches over a WebSocket, one at a time. Each has an id that its messages carry, so
 // anything late from an earlier search is ignored. onSearchResults(list, isFirst) gets the
-// results as they arrive; a search cut off by a lost connection starts over when it is back.
+// results as they arrive, and onSearchComplete(failed) the ids of drives that couldn't be
+// searched, if any; a search cut off by a lost connection starts over when it is back.
 export function useWebSocket({ onSearchResults, onSearchComplete, onSearchError }) {
   const wsRef = useRef(null);
   const callbacksRef = useRef({ onSearchResults, onSearchComplete, onSearchError });
-  const searchRef = useRef(null); // { id, query, drive, hasResults } until it is complete
+  const searchRef = useRef(null); // { id, query, drive, allDrives, hasResults } until it is complete
   const lastIdRef = useRef(0);
 
   useEffect(() => {
@@ -18,7 +19,8 @@ export function useWebSocket({ onSearchResults, onSearchComplete, onSearchError 
     const search = searchRef.current;
     if (!search || !ws || ws.readyState !== WebSocket.OPEN) return false;
     search.hasResults = false;
-    ws.send(JSON.stringify({ type: 'start_search', id: search.id, query: search.query, drive: search.drive }));
+    const { id, query, drive, allDrives } = search;
+    ws.send(JSON.stringify({ type: 'start_search', id, query, drive, allDrives }));
     return true;
   }, []);
 
@@ -61,7 +63,7 @@ export function useWebSocket({ onSearchResults, onSearchComplete, onSearchError 
           case 'search_complete':
             searchRef.current = null;
             if (!search.hasResults) cbs.onSearchResults?.([], true);
-            cbs.onSearchComplete?.();
+            cbs.onSearchComplete?.(message.failed);
             break;
           case 'search_error':
             searchRef.current = null;
@@ -85,9 +87,10 @@ export function useWebSocket({ onSearchResults, onSearchComplete, onSearchError 
     };
   }, [sendSearch]);
 
-  // false when there is no connection right now; the search starts once there is.
-  const startSearch = useCallback((query, drive) => {
-    searchRef.current = { id: ++lastIdRef.current, query, drive, hasResults: false };
+  // Searches `drive`, or with allDrives every drive, starting with it. false when there is no
+  // connection right now; the search starts once there is.
+  const startSearch = useCallback((query, drive, allDrives) => {
+    searchRef.current = { id: ++lastIdRef.current, query, drive, allDrives, hasResults: false };
     return sendSearch();
   }, [sendSearch]);
 

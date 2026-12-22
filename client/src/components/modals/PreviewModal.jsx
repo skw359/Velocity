@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useAppContext } from '../../context/AppContext';
 import MediaPlayer from '../MediaPlayer';
 import CodeEditor from '../CodeEditor';
 import { fetchWithAuthCheck, apiGetRawPreview, apiGetVideoPreview, apiSaveFile } from '../../api/fetch';
@@ -19,8 +18,7 @@ import 'prismjs/components/prism-swift';
 import 'prismjs/themes/prism-tomorrow.css';
 import { useModalTransition } from '../../hooks/useModalTransition';
 
-export default function PreviewModal({ show, name, path, onClose }) {
-  const { state } = useAppContext();
+export default function PreviewModal({ show, name, path, drive, onClose }) {
   const [content, setContent] = useState(null);
   const [contentType, setContentType] = useState('loading');
   const [galleryItems, setGalleryItems] = useState([]);
@@ -37,8 +35,6 @@ export default function PreviewModal({ show, name, path, onClose }) {
   const savingBarRef = useRef(null);
   const savingRef = useRef(false);
 
-  const driveId = state.currentDrive;
-
   useEffect(() => {
     if (!show) return;
     const items = [];
@@ -50,24 +46,24 @@ export default function PreviewModal({ show, name, path, onClose }) {
       if (!itemName || itemType !== 'file') return;
       const ext = getFileExtension(itemName);
       if (imageExtensions.includes(ext) || heicExtensions.includes(ext) || rawImageExtensions.includes(ext) || videoExtensions.includes(ext) || movExtensions.includes(ext)) {
-        items.push({ name: itemName, path: itemPath });
+        items.push({ name: itemName, path: itemPath, drive: el.dataset.drive });
       }
     });
     setGalleryItems(items);
-    const idx = items.findIndex(item => item.name === name && item.path === path);
+    const idx = items.findIndex(item => item.name === name && item.path === path && item.drive === drive);
     setGalleryIndex(idx);
-  }, [show, name, path]);
+  }, [show, name, path, drive]);
 
   useEffect(() => {
     if (!show || !name) return;
-    loadPreview(name, path);
+    loadPreview(name, path, drive);
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
       }
     };
-  }, [show, name, path]);
+  }, [show, name, path, drive]);
 
   // Arrow-key gallery nav; videos keep the arrows for seeking.
   useEffect(() => {
@@ -85,10 +81,10 @@ export default function PreviewModal({ show, name, path, onClose }) {
 
 
   const persist = useCallback(async (text) => {
-    const res = await apiSaveFile(name, path, driveId, text);
+    const res = await apiSaveFile(name, path, drive, text);
     if (!res.ok) throw new Error('save failed');
     lastSavedRef.current = text;
-  }, [name, path, driveId]);
+  }, [name, path, drive]);
 
   // Mirrors .top-loader: jump to 70%, creep toward 85%, then snap to 100% and fade.
   const startSavingBar = useCallback(() => {
@@ -205,7 +201,7 @@ export default function PreviewModal({ show, name, path, onClose }) {
     const nextIdx = (galleryIndex + 1) % galleryItems.length;
     const next = galleryItems[nextIdx];
     setGalleryIndex(nextIdx);
-    loadPreview(next.name, next.path);
+    loadPreview(next.name, next.path, next.drive);
   }, [galleryItems, galleryIndex]);
 
   const showPrev = useCallback(() => {
@@ -213,10 +209,10 @@ export default function PreviewModal({ show, name, path, onClose }) {
     const prevIdx = (galleryIndex - 1 + galleryItems.length) % galleryItems.length;
     const prev = galleryItems[prevIdx];
     setGalleryIndex(prevIdx);
-    loadPreview(prev.name, prev.path);
+    loadPreview(prev.name, prev.path, prev.drive);
   }, [galleryItems, galleryIndex]);
 
-  const loadPreview = async (previewName, previewPath) => {
+  const loadPreview = async (previewName, previewPath, previewDrive) => {
     setContentType('loading');
     setContent(null);
     setEditing(false);
@@ -233,7 +229,7 @@ export default function PreviewModal({ show, name, path, onClose }) {
 
     const ext = getFileExtension(previewName);
     const originalFilePath = `${previewPath === '/' ? '' : previewPath}/${previewName}`;
-    const baseUrl = getContentBaseUrl(driveId);
+    const baseUrl = getContentBaseUrl(previewDrive);
     const webFilePath = `${baseUrl}${originalFilePath}`;
 
     try {
@@ -270,7 +266,7 @@ export default function PreviewModal({ show, name, path, onClose }) {
         setContentType('video');
       } else if (movExtensions.includes(ext)) {
         try {
-          const data = await apiGetVideoPreview(originalFilePath, driveId);
+          const data = await apiGetVideoPreview(originalFilePath, previewDrive);
           setContent({ src: data.previewUrl });
           setContentType('video');
         } catch (e) {
@@ -279,7 +275,7 @@ export default function PreviewModal({ show, name, path, onClose }) {
         }
       } else if (rawImageExtensions.includes(ext)) {
         try {
-          const data = await apiGetRawPreview(originalFilePath, driveId);
+          const data = await apiGetRawPreview(originalFilePath, previewDrive);
           setContent({ src: data.previewUrl });
           setContentType('image');
         } catch (e) {
@@ -301,12 +297,11 @@ export default function PreviewModal({ show, name, path, onClose }) {
 
   if (!mounted) return null;
 
-  const currentName = galleryIndex >= 0 && galleryItems[galleryIndex] ? galleryItems[galleryIndex].name : name;
-  const currentPath = galleryIndex >= 0 && galleryItems[galleryIndex] ? galleryItems[galleryIndex].path : path;
+  const { name: currentName, path: currentPath, drive: currentDrive } = galleryItems[galleryIndex] ?? { name, path, drive };
   const isGalleryActive = galleryItems.length > 1 && (contentType === 'image' || contentType === 'video');
 
   const handleDownload = () => {
-    window.location.href = `/api/download?name=${encodeURIComponent(currentName)}&path=${encodeURIComponent(currentPath)}&drive=${encodeURIComponent(driveId)}`;
+    window.location.href = `/api/download?name=${encodeURIComponent(currentName)}&path=${encodeURIComponent(currentPath)}&drive=${encodeURIComponent(currentDrive)}`;
   };
 
   return (

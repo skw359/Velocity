@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { useMoveTarget } from '../hooks/useMoveTarget';
 import { useQuickAccess } from '../context/QuickAccessContext';
+import { driveTitle } from '../utils/drives';
 import { PIN_ICON } from './icons';
 
-function Crumb({ label, path, onNavigate, onMoveItems }) {
-  const { isDropTarget, dropHandlers } = useMoveTarget(path, onMoveItems);
+function Crumb({ label, drive, path, onNavigate, onMoveItems }) {
+  const { isDropTarget, dropHandlers } = useMoveTarget(drive, path, onMoveItems);
   return (
     <span className={`breadcrumb-item${isDropTarget ? ' drop-target' : ''}`} onClick={() => onNavigate(path)} {...dropHandlers}>
       {label}
@@ -24,7 +25,21 @@ function PinButton({ pinned, onClick }) {
   );
 }
 
-export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, searching, searchResultCount, searchQuery, pageTitle, parentPage }) {
+function SearchScope({ driveName, allDrives, onChange }) {
+  const option = (all, label) => (
+    <button type="button" className={`search-scope-option${allDrives === all ? ' active' : ''}`} aria-pressed={allDrives === all} onClick={() => onChange(all)}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="search-scope" role="group" aria-label="Where to search">
+      {option(true, 'All drives')}
+      {option(false, driveName)}
+    </div>
+  );
+}
+
+export default function Breadcrumb({ onNavigate, onMoveItems, allDrives, onAllDrivesChange, isSearchMode, searching, searchResultCount, searchQuery, pageTitle, parentPage }) {
   const { state } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
 
@@ -54,7 +69,10 @@ export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, sear
     return (
       <div className="navigation-content-header">
         <div className="breadcrumb">
-          <span className="breadcrumb-item" style={{ cursor: 'default', color: 'rgba(255, 255, 255, 0.8)' }}>{text}</span>
+          <span className="breadcrumb-item breadcrumb-current search-summary">{text}</span>
+          {state.availableDrives.length > 1 && (
+            <SearchScope driveName={driveTitle(state.availableDrives, state.currentDrive)} allDrives={allDrives} onChange={onAllDrivesChange} />
+          )}
         </div>
       </div>
     );
@@ -77,7 +95,7 @@ export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, sear
         {items.map((item, i) => (
           <span key={item.path}>
             {i > 0 && <span className="breadcrumb-separator">/</span>}
-            <Crumb label={item.label} path={item.path} onNavigate={onNavigate} onMoveItems={onMoveItems} />
+            <Crumb label={item.label} drive={state.currentDrive} path={item.path} onNavigate={onNavigate} onMoveItems={onMoveItems} />
           </span>
         ))}
         <PinButton

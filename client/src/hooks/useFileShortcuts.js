@@ -17,7 +17,7 @@ function columnCount(area) {
 // Keyboard control of the file list. `focusKey` is the keyboard cursor, separate from the
 // checkbox selection: commands act on the selection, or on the cursor's item when none is selected.
 export function useFileShortcuts({
-  areaRef, items, pathOf, focusKey, moveFocus, menuOpen, readOnly,
+  areaRef, items, entryOf, focusKey, moveFocus, menuOpen, isReadOnly,
   selectItems, onReveal, onOpen, onRename, onDelete, onMassDelete, onPaste, onFocusSearch,
 }) {
   const { state, dispatch } = useAppContext();
@@ -31,12 +31,16 @@ export function useFileShortcuts({
 
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const keyOf = (item) => selectionKey(pathOf(item), item.name);
-      const entryOf = (item) => ({ name: item.name, path: pathOf(item), drive: state.currentDrive, type: item.type });
+      const keyOf = (item) => {
+        const { drive, path, name } = entryOf(item);
+        return selectionKey(drive, path, name);
+      };
       const index = focusKey ? items.findIndex(item => keyOf(item) === focusKey) : -1;
       const focused = index >= 0 ? entryOf(items[index]) : null;
       const selected = Array.from(state.selectedItems.values());
       const targets = selected.length > 0 ? selected : focused ? [focused] : [];
+      // A selection that is only partly read-only goes ahead: the server refuses it and says why.
+      const readOnly = targets.length > 0 && targets.every(({ drive }) => isReadOnly(drive));
 
       const grid = state.viewMode === 'grid';
       const vertical = key === 'ArrowUp' || key === 'ArrowDown';
@@ -138,7 +142,7 @@ export function useFileShortcuts({
       }
 
       // Without copied items the paste goes on to the image upload in usePasteUpload.
-      if (key === 'v' && state.transferOp && !readOnly) {
+      if (key === 'v' && state.transferOp && !isReadOnly(state.currentDrive)) {
         e.preventDefault();
         onPaste();
       }

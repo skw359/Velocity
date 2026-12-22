@@ -4,6 +4,7 @@ import { useQuickAccess } from '../context/QuickAccessContext';
 import { fetchWithAuthCheck } from '../api/fetch';
 import { saveBlob } from '../utils/download';
 import { getFileExtension, getFileCategory, isArchiveItem, joinPath } from '../utils/format';
+import { driveTitle } from '../utils/drives';
 import { selectionKey } from '../utils/selection';
 import { useFileShortcuts } from '../hooks/useFileShortcuts';
 import FileItem from './FileItem';
@@ -16,18 +17,18 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 const ITEMS_PER_PAGE = 100;
 
-export default function FileList({ searchResults, searching, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onRequestFiles, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
+export default function FileList({ searchResults, searching, showDrives, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onRequestFiles, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, isReadOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
 
-  const enqueueItemOp = useCallback((type, name, path, itemType) => {
+  const enqueueItemOp = useCallback((type, name, path, drive, itemType) => {
     startOperation({
       type,
-      destDrive: state.currentDrive,
+      destDrive: drive,
       destPath: path,
-      items: [{ name, sourceDrive: state.currentDrive, sourcePath: path, itemType }],
+      items: [{ name, sourceDrive: drive, sourcePath: path, itemType }],
     }).catch(e => { if (!e.handled) alert(e.message); }); // handled: shown in the long-op bar's spot
-  }, [startOperation, state.currentDrive]);
+  }, [startOperation]);
 
   const beginTransfer = useCallback((mode, name, type, path, drive) => {
     dispatch({ type: 'START_TRANSFER', payload: { mode, items: [{ name, sourcePath: path, sourceDrive: drive }] } });
@@ -81,13 +82,16 @@ export default function FileList({ searchResults, searching, startOperation, onN
     setMenu({ x: e.clientX, y: e.clientY, target });
   };
 
-  const pathOf = (item) => (state.isSearchMode ? item.path : state.currentPath);
+  const entryOf = ({ name, type, path, drive }) => (state.isSearchMode
+    ? { name, type, path, drive }
+    : { name, type, path: state.currentPath, drive: state.currentDrive });
+  const keyOf = (item) => {
+    const { drive, path, name } = entryOf(item);
+    return selectionKey(drive, path, name);
+  };
 
   const selectItems = (items) => {
-    const selected = new Map(items.map(item => [
-      selectionKey(pathOf(item), item.name),
-      { name: item.name, path: pathOf(item), drive: state.currentDrive, type: item.type },
-    ]));
+    const selected = new Map(items.map(item => [keyOf(item), entryOf(item)]));
     dispatch({ type: 'SET_SELECTED_ITEMS', payload: selected });
     dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: -1 });
   };
@@ -100,9 +104,9 @@ export default function FileList({ searchResults, searching, startOperation, onN
   const moveFocus = useCallback((key) => setFocus({ key, shown: true }), []);
   const focusClickedRow = (e) => {
     const row = e.target.closest('.file-item');
-    if (row) setFocus({ key: selectionKey(row.dataset.path, row.dataset.name), shown: false });
+    if (row) setFocus({ key: selectionKey(row.dataset.drive, row.dataset.path, row.dataset.name), shown: false });
   };
-  const isFocused = (path, name) => focus.shown && focus.key === selectionKey(path, name);
+  const isFocused = (item) => focus.shown && focus.key === keyOf(item);
 
   useEffect(() => {
     if (focus.shown) areaRef.current.querySelector('.file-item.focused')?.scrollIntoView({ block: 'nearest' });
@@ -111,18 +115,18 @@ export default function FileList({ searchResults, searching, startOperation, onN
   useFileShortcuts({
     areaRef,
     items: listedItems,
-    pathOf,
+    entryOf,
     focusKey: focus.key,
     moveFocus,
     menuOpen: !!menu,
-    readOnly,
+    isReadOnly,
     selectItems,
     onReveal: (index) => {
       if (!state.isSearchMode && index >= state.currentPage * ITEMS_PER_PAGE) {
         dispatch({ type: 'SET_PAGE', payload: Math.floor(index / ITEMS_PER_PAGE) + 1 });
       }
     },
-    onOpen: ({ name, path, type }) => (type === 'folder' ? onNavigateFolder(name, path) : onPreview(name, path)),
+    onOpen: ({ name, path, drive, type }) => (type === 'folder' ? onNavigateFolder : onPreview)(name, path, drive),
     onRename,
     onDelete,
     onMassDelete,
@@ -171,9 +175,10 @@ export default function FileList({ searchResults, searching, startOperation, onN
     const { target } = menu;
     if (target) {
       const { name, type, path, drive } = target;
+      const readOnly = isReadOnly(drive);
       // Right-clicking inside a multi-selection acts on all of it, otherwise only on that row.
       const count = state.selectedItems.size;
-      const isMass = count > 1 && state.selectedItems.has(selectionKey(path, name));
+      const isMass = count > 1 && state.selectedItems.has(selectionKey(drive, path, name));
       const suffix = isMass ? ` ${count} items` : '';
       if (!isMass) entries.push({ icon: 'share', label: 'Share', onSelect: () => onShare(name, type, path, drive) });
       if (!isMass && type === 'folder' && !readOnly) {
@@ -193,9 +198,9 @@ export default function FileList({ searchResults, searching, startOperation, onN
         if (!readOnly) {
           entries.push(
             isArchiveItem(name, type)
-              ? { icon: 'extract', label: 'Extract', onSelect: () => enqueueItemOp('extract', name, path) }
-              : { icon: 'compress', label: 'Compress', onSelect: () => enqueueItemOp('compress', name, path, type) },
-            { icon: 'duplicate', label: 'Create Copy', onSelect: () => enqueueItemOp('duplicate', name, path) },
+              ? { icon: 'extract', label: 'Extract', onSelect: () => enqueueItemOp('extract', name, path, drive) }
+              : { icon: 'compress', label: 'Compress', onSelect: () => enqueueItemOp('compress', name, path, drive, type) },
+            { icon: 'duplicate', label: 'Create Copy', onSelect: () => enqueueItemOp('duplicate', name, path, drive) },
           );
         }
         entries.push({ icon: 'copyTo', label: 'Copy to', onSelect: () => handleCopyTo(name, type, path, drive) });
@@ -216,7 +221,7 @@ export default function FileList({ searchResults, searching, startOperation, onN
       }
     }
     if (listedItems.length > 0) {
-      const allSelected = listedItems.every(item => state.selectedItems.has(selectionKey(pathOf(item), item.name)));
+      const allSelected = listedItems.every(item => state.selectedItems.has(keyOf(item)));
       entries.push({
         icon: 'selectAll',
         label: allSelected ? 'Deselect all' : 'Select all',
@@ -247,12 +252,13 @@ export default function FileList({ searchResults, searching, startOperation, onN
         <ul className={listClass} id="file-list">
           {listedItems.map((item, i) => (
             <FileItem
-              key={`${item.path}/${item.name}`}
+              key={keyOf(item)}
               item={item}
               itemPath={item.path}
-              drive={state.currentDrive}
+              drive={item.drive}
+              driveLabel={showDrives ? driveTitle(state.availableDrives, item.drive) : undefined}
               isSearch={true}
-              focused={isFocused(item.path, item.name)}
+              focused={isFocused(item)}
               index={i}
               visibleItems={listedItems}
               onNavigateFolder={onNavigateFolder}
@@ -260,16 +266,16 @@ export default function FileList({ searchResults, searching, startOperation, onN
               onDelete={onDelete}
               onRename={onRename}
               onInfo={onInfo}
-              onExtract={(name, path) => enqueueItemOp('extract', name, path)}
-              onCompress={(name, type, path) => enqueueItemOp('compress', name, path, type)}
-              onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
+              onExtract={(name, path, drive) => enqueueItemOp('extract', name, path, drive)}
+              onCompress={(name, type, path, drive) => enqueueItemOp('compress', name, path, drive, type)}
+              onCopy={(name, path, drive) => enqueueItemOp('duplicate', name, path, drive)}
               onCopyTo={handleCopyTo}
               onMoveTo={handleMoveTo}
               onMoveItems={onMoveItems}
               onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
               onShare={onShare}
               onRequestFiles={onRequestFiles}
-              readOnly={readOnly}
+              readOnly={isReadOnly(item.drive)}
             />
           ))}
         </ul>
@@ -315,7 +321,7 @@ export default function FileList({ searchResults, searching, startOperation, onN
               itemPath={state.currentPath}
               drive={state.currentDrive}
               isSearch={false}
-              focused={isFocused(state.currentPath, item.name)}
+              focused={isFocused(item)}
               index={i}
               visibleItems={visibleData}
               onNavigateFolder={onNavigateFolder}
@@ -323,16 +329,16 @@ export default function FileList({ searchResults, searching, startOperation, onN
               onDelete={onDelete}
               onRename={onRename}
               onInfo={onInfo}
-              onExtract={(name, path) => enqueueItemOp('extract', name, path)}
-              onCompress={(name, type, path) => enqueueItemOp('compress', name, path, type)}
-              onCopy={(name, path) => enqueueItemOp('duplicate', name, path)}
+              onExtract={(name, path, drive) => enqueueItemOp('extract', name, path, drive)}
+              onCompress={(name, type, path, drive) => enqueueItemOp('compress', name, path, drive, type)}
+              onCopy={(name, path, drive) => enqueueItemOp('duplicate', name, path, drive)}
               onCopyTo={handleCopyTo}
               onMoveTo={handleMoveTo}
               onMoveItems={onMoveItems}
               onDownload={(name, type, path, drive) => downloadItem(name, type, path, drive, longOpStart, longOpStop)}
               onShare={onShare}
               onRequestFiles={onRequestFiles}
-              readOnly={readOnly}
+              readOnly={isReadOnly(state.currentDrive)}
             />
           ))}
         </ul>

@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { canMoveInto, isItemDrag } from '../utils/itemDrag';
 
-export function useMoveTarget(destPath, onMoveItems) {
+export function useMoveTarget(destDrive, destPath, onMoveItems) {
   const { state, dispatch } = useAppContext();
   const [hovered, setHovered] = useState(false);
-  const { dragItems, currentDrive } = state;
+  const { dragItems } = state;
 
-  const accepts = (e) => !!dragItems && isItemDrag(e) && canMoveInto(dragItems.values(), destPath, currentDrive);
+  const accepts = (e) => !!dragItems && isItemDrag(e) && canMoveInto(dragItems.values(), destPath, destDrive);
 
   const hover = (e) => {
     if (!accepts(e)) return;
@@ -30,7 +30,7 @@ export function useMoveTarget(destPath, onMoveItems) {
         if (!accepts(e)) return;
         e.preventDefault();
         dispatch({ type: 'SET_DRAG_ITEMS', payload: null });
-        onMoveItems([...dragItems.values()], destPath);
+        onMoveItems([...dragItems.values()], destPath, destDrive);
       },
     },
   };
