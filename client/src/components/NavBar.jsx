@@ -7,7 +7,7 @@ import ViewToggle from './ViewToggle';
 import StorageWidget from './StorageWidget';
 import NetworkWidget from './NetworkWidget';
 
-export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherPage = false, settingsPage = false }) {
+export default function NavBar({ searchInputRef, onSearch, onType, onSwitchDrive, otherPage = false, settingsPage = false }) {
   return (
     <div className="nav-bar">
       {settingsPage && (
@@ -21,7 +21,7 @@ export default function NavBar({ searchInputRef, onSearch, onSwitchDrive, otherP
       {/* Retain the uncontrolled search input and file controls between pages. */}
       <div className="nav-left-content" hidden={otherPage}>
         <DriveSelector onSwitchDrive={onSwitchDrive} />
-        <SearchBar searchInputRef={searchInputRef} onSearch={onSearch} />
+        <SearchBar searchInputRef={searchInputRef} onSearch={onSearch} onType={onType} />
         <SortMenu />
         <TypeFilter />
         <ViewToggle />

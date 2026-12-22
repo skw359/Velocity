@@ -1,12 +1,26 @@
 import { useRef, useEffect, useCallback } from 'react';
 
-export function useWebSocket({ onSearchResult, onSearchComplete, onSearchError }) {
+// Runs searches over a WebSocket, one at a time. Each has an id that its messages carry, so
+// anything late from an earlier search is ignored. onSearchResults(list, isFirst) gets the
+// results as they arrive; a search cut off by a lost connection starts over when it is back.
+export function useWebSocket({ onSearchResults, onSearchComplete, onSearchError }) {
   const wsRef = useRef(null);
-  const callbacksRef = useRef({ onSearchResult, onSearchComplete, onSearchError });
+  const callbacksRef = useRef({ onSearchResults, onSearchComplete, onSearchError });
+  const searchRef = useRef(null); // { id, query, drive, hasResults } until it is complete
+  const lastIdRef = useRef(0);
 
   useEffect(() => {
-    callbacksRef.current = { onSearchResult, onSearchComplete, onSearchError };
+    callbacksRef.current = { onSearchResults, onSearchComplete, onSearchError };
   });
+
+  const sendSearch = useCallback(() => {
+    const ws = wsRef.current;
+    const search = searchRef.current;
+    if (!search || !ws || ws.readyState !== WebSocket.OPEN) return false;
+    search.hasResults = false;
+    ws.send(JSON.stringify({ type: 'start_search', id: search.id, query: search.query, drive: search.drive }));
+    return true;
+  }, []);
 
   useEffect(() => {
     // Set on unmount so closing the socket doesn't schedule a reconnect.
@@ -32,19 +46,25 @@ export function useWebSocket({ onSearchResult, onSearchComplete, onSearchError }
       const wsUrl = `${wsProtocol}//${window.location.host}/?ticket=${encodeURIComponent(ticket)}`;
       const ws = new WebSocket(wsUrl);
 
-      ws.onopen = () => console.log('Search WebSocket connected.');
+      ws.onopen = () => sendSearch();
 
       ws.onmessage = (event) => {
         const message = JSON.parse(event.data);
+        const search = searchRef.current;
+        if (!search || message.id !== search.id) return;
         const cbs = callbacksRef.current;
         switch (message.type) {
-          case 'search_result':
-            cbs.onSearchResult?.(message.data);
+          case 'search_results':
+            cbs.onSearchResults?.(message.data, !search.hasResults);
+            search.hasResults = true;
             break;
           case 'search_complete':
+            searchRef.current = null;
+            if (!search.hasResults) cbs.onSearchResults?.([], true);
             cbs.onSearchComplete?.();
             break;
           case 'search_error':
+            searchRef.current = null;
             cbs.onSearchError?.(message.message);
             break;
         }
@@ -63,17 +83,17 @@ export function useWebSocket({ onSearchResult, onSearchComplete, onSearchError }
       clearTimeout(retryTimer);
       if (wsRef.current) wsRef.current.close();
     };
-  }, []);
+  }, [sendSearch]);
 
+  // false when there is no connection right now; the search starts once there is.
   const startSearch = useCallback((query, drive) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'start_search', query, drive }));
-      return true;
-    }
-    return false;
-  }, []);
+    searchRef.current = { id: ++lastIdRef.current, query, drive, hasResults: false };
+    return sendSearch();
+  }, [sendSearch]);
 
   const stopSearch = useCallback(() => {
+    if (!searchRef.current) return;
+    searchRef.current = null;
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'stop_search' }));
     }

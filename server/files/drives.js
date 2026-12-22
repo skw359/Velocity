@@ -20,6 +20,12 @@ let lastDriveScan = 0;
 let fixedDrives = null;
 const DRIVE_SCAN_INTERVAL = 5000; // ms
 
+let onChange = () => {};
+// Called whenever the set of connected drives may have changed.
+function onDrivesChanged(fn) {
+    onChange = fn;
+}
+
 // Both platform back ends return { id, letter, label, type, path, size, freeSpace }.
 // `letter` is null on Linux. `id` is sent back as ?drive= and keys driveRoots, so it
 // must be URL-safe and stable across rescans.
@@ -40,8 +46,11 @@ async function detectExternalDrives() {
 
     for (const drive of drives) driveRoots.set(drive.id, drive.path);
 
+    const idsOf = (list) => list.map((d) => d.id).sort().join('\n');
+    const isNewSet = idsOf(drives) !== idsOf(detectedDrives);
     detectedDrives = drives;
     lastDriveScan = now;
+    if (isNewSet) onChange();
 
     if (drives.length > 0) {
         logger.info(`[Drive Detection] Found ${drives.length} external drive(s): ${drives.map(driveTag).join(', ')}`);
@@ -57,6 +66,7 @@ function useFixedDrives(list) {
     detectedDrives = fixedDrives || [];
     lastDriveScan = 0;
     for (const drive of detectedDrives) driveRoots.set(drive.id, drive.path);
+    onChange();
 }
 
 function getDetectedDrives() {
@@ -418,6 +428,7 @@ function getSafePathForUser(subpath, driveId, userId) {
 module.exports = {
     CONTENT_DIR,
     detectExternalDrives,
+    onDrivesChanged,
     useFixedDrives,
     getDetectedDrives,
     driveTag,

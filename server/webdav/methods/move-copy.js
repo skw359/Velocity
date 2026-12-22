@@ -6,7 +6,7 @@ const path = require('path');
 const logger = require('../../logger');
 const runner = require('../../files/operation-runner');
 const spaceCheck = require('../../files/space-check');
-const dirSize = require('../../files/dir-size');
+const { changed, relocated } = require('../../files/changes');
 const { isPathInside } = require('../../files/paths');
 const davPaths = require('../paths');
 const locks = require('../locks');
@@ -81,11 +81,16 @@ async function transfer(ctx, mode) {
   try {
     if (caseRename) {
       await fs.promises.rename(source.abs, target.abs);
-      dirSize.invalidate(source.abs);
+      relocated({
+        userId: user.id,
+        fromDrive: source.driveId, fromPath: path.posix.join(source.dir, source.name),
+        toDrive: target.driveId, toPath: path.posix.join(target.dir, target.name),
+      });
+      changed(source.abs, target.abs);
     } else if (mode === 'copy' && depthHeader === '0' && srcStat.isDirectory()) {
       if (destStat) await discard(user, target, 'replaced');
       await fs.promises.mkdir(target.abs);
-      dirSize.invalidate(target.abs);
+      changed(target.abs);
     } else {
       await runner.performTransferItem({
         userId: user.id,

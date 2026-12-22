@@ -21,7 +21,7 @@ const drives = require('../files/drives');
 const operationStore = require('../stores/operation-store');
 const spaceCheck = require('../files/space-check');
 const media = require('../files/media');
-const dirSize = require('../files/dir-size');
+const { changed } = require('../files/changes');
 const { sanitizeUploadedRelativePath, resolveInside, ensureDir } = require('../files/paths');
 const { withFileLock, partialPathFor, commitUpload } = require('../files/file-writes');
 const {
@@ -232,7 +232,7 @@ module.exports = function uploadRoutes() {
 
         if (isLast) {
             logger.info(`[Upload] Completed: ${sanitizedRelativePath} (${formatBytes(totalFileSize)})`);
-            dirSize.invalidate(savedPath);
+            changed(savedPath);
             media.enqueue(savedPath, drives.userCacheDir(req.user));
             noteFileCompleted(sessionKey);
         }

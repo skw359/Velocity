@@ -1,4 +1,5 @@
-export default function SearchBar({ searchInputRef, onSearch }) {
+// onType gets the text on every change, onSearch when Enter asks for it now.
+export default function SearchBar({ searchInputRef, onSearch, onType }) {
   return (
     <div className="search-container">
       <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -12,11 +13,13 @@ export default function SearchBar({ searchInputRef, onSearch }) {
         placeholder="Search everything..."
         autoComplete="off"
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onSearch(e.target.value.trim());
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) onSearch(e.target.value.trim());
         }}
         onInput={(e) => {
-          if (e.target.value.trim() === '') onSearch('');
+          // Half-composed characters (Japanese, Chinese, accents) aren't what is meant yet.
+          if (!e.nativeEvent.isComposing) onType(e.target.value.trim());
         }}
+        onCompositionEnd={(e) => onType(e.target.value.trim())}
       />
     </div>
   );

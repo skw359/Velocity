@@ -44,6 +44,12 @@ function commonFolder(paths) {
   return `/${common.join('/')}`;
 }
 
+// Typing pauses this long before it is searched for.
+const TYPING_PAUSE_MS = 200;
+const MIN_TYPED_CHARS = 2;
+// Most searches finish before a status bar would be of any use.
+const SLOW_SEARCH_MS = 500;
+
 const PAGE_TITLES = { settings: 'Settings', trash: 'Trash', disk: 'Disk usage' };
 
 function DashboardContent({ account, onAccountChange }) {
@@ -78,7 +84,11 @@ function DashboardContent({ account, onAccountChange }) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
-  const isSearchCancelledRef = useRef(false);
+  const [searching, setSearching] = useState(false);
+  // What was last searched for, so a pause that changed nothing isn't searched again.
+  const searchedRef = useRef('');
+  const typingTimerRef = useRef(null);
+  const slowSearchTimerRef = useRef(null);
   const topLoaderRef = useRef(null);
   const contentRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -95,35 +105,45 @@ function DashboardContent({ account, onAccountChange }) {
   const [conflictModal, setConflictModal] = useState({ show: false, conflicts: [], entries: [], existingNames: [], drive: 'internal', path: '/' });
   const [transferConflict, setTransferConflict] = useState({ show: false, conflicts: [], mode: 'copy', items: [], destPath: '/', destDrive: 'internal', fromBar: false, autoDecisions: {} });
 
-  const onSearchResult = useCallback((data) => {
-    if (isSearchCancelledRef.current) return;
-    setSearchResults(prev => {
-      const newResults = [...prev, data];
-      dispatch({ type: 'SET_SEARCH_RESULT_COUNT', payload: newResults.length });
-      return newResults;
-    });
-  }, [dispatch]);
+  const onSearchResults = useCallback((list, isFirst) => {
+    // The previous results stay up until there is something to replace them with.
+    setSearchResults(prev => (isFirst ? list : [...prev, ...list]));
+  }, []);
 
-  const onSearchComplete = useCallback(() => {
-    if (isSearchCancelledRef.current) return;
+  const endSearch = useCallback(() => {
+    clearTimeout(slowSearchTimerRef.current);
+    setSearching(false);
     longOpStop('search');
   }, [longOpStop]);
 
-  const onSearchError = useCallback(() => {
-    if (isSearchCancelledRef.current) return;
-    longOpStop('search');
-  }, [longOpStop]);
+  const onSearchError = useCallback((message) => {
+    endSearch();
+    showOpError('Search failed', message);
+  }, [endSearch, showOpError]);
 
   const { startSearch, stopSearch } = useWebSocket({
-    onSearchResult,
-    onSearchComplete,
+    onSearchResults,
+    onSearchComplete: endSearch,
     onSearchError,
   });
+
+  useEffect(() => {
+    dispatch({ type: 'SET_SEARCH_RESULT_COUNT', payload: searchResults.length });
+  }, [searchResults, dispatch]);
+
+  useEffect(() => () => {
+    clearTimeout(typingTimerRef.current);
+    clearTimeout(slowSearchTimerRef.current);
+  }, []);
 
   const loadFiles = useCallback(async () => {
     dispatch({ type: 'SET_SEARCH_MODE', payload: false });
     dispatch({ type: 'SET_SELECTED_ITEMS', payload: new Map() });
     dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: -1 });
+    clearTimeout(typingTimerRef.current);
+    searchedRef.current = '';
+    stopSearch();
+    endSearch();
     setSearchQuery('');
     setSearchResults([]);
     if (searchInputRef.current) searchInputRef.current.value = '';
@@ -192,7 +212,7 @@ function DashboardContent({ account, onAccountChange }) {
         }, 500);
       }
     }
-  }, [state.currentPath, state.currentDrive, dispatch]);
+  }, [state.currentPath, state.currentDrive, dispatch, stopSearch, endSearch]);
 
   // Bumped whenever files may have changed, so the disk usage page measures again.
   const [diskRefreshKey, setDiskRefreshKey] = useState(0);
@@ -209,29 +229,39 @@ function DashboardContent({ account, onAccountChange }) {
   const { addEntries: uploadEntries } = useUpload(refreshAfterUpload);
 
   const performSearch = useCallback((query) => {
-    setSearchQuery(query);
+    clearTimeout(typingTimerRef.current);
     if (!query) {
-      isSearchCancelledRef.current = true;
-      dispatch({ type: 'SET_SEARCH_MODE', payload: false });
-      longOpStop('search');
-      stopSearch();
       loadFiles();
       return;
     }
 
-    isSearchCancelledRef.current = false;
+    searchedRef.current = query;
+    setSearchQuery(query);
+    setSearching(true);
     dispatch({ type: 'SET_SEARCH_MODE', payload: true });
     dispatch({ type: 'SET_SELECTED_ITEMS', payload: new Map() });
     dispatch({ type: 'SET_LAST_CLICKED_INDEX', payload: -1 });
-    dispatch({ type: 'SET_SEARCH_RESULT_COUNT', payload: 0 });
-    setSearchResults([]);
 
-    dispatch({ type: 'SET_LOCAL_OP', payload: { key: 'search', message: `Searching for '${query}'...`, showCancel: false, showUploadInfo: false } });
+    const connected = startSearch(query, state.currentDrive);
+    clearTimeout(slowSearchTimerRef.current);
+    slowSearchTimerRef.current = setTimeout(() => {
+      const message = connected ? `Searching for '${query}'...` : 'Search is reconnecting...';
+      dispatch({ type: 'SET_LOCAL_OP', payload: { key: 'search', message, showCancel: false, showUploadInfo: false } });
+    }, SLOW_SEARCH_MS);
+  }, [dispatch, state.currentDrive, startSearch, loadFiles]);
 
-    if (!startSearch(query, state.currentDrive)) {
-      alert('Search unavailable.');
+  // A pause can outlast the render its search was typed in.
+  const performSearchRef = useRef(performSearch);
+  useEffect(() => { performSearchRef.current = performSearch; });
+
+  const handleSearchTyping = useCallback((query) => {
+    clearTimeout(typingTimerRef.current);
+    if (!query) {
+      performSearchRef.current('');
+    } else if (query !== searchedRef.current && query.length >= MIN_TYPED_CHARS) {
+      typingTimerRef.current = setTimeout(() => performSearchRef.current(query), TYPING_PAUSE_MS);
     }
-  }, [dispatch, state.currentDrive, startSearch, stopSearch, longOpStop, loadFiles]);
+  }, []);
 
   const navigateToFolder = useCallback((folderName, basePath) => {
     const path = basePath || state.currentPath;
@@ -568,6 +598,7 @@ function DashboardContent({ account, onAccountChange }) {
         <NavBar
           searchInputRef={searchInputRef}
           onSearch={performSearch}
+          onType={handleSearchTyping}
           onSwitchDrive={switchDrive}
           otherPage={!filesVisible}
           settingsPage={settingsVisible || diskVisible}
@@ -576,6 +607,7 @@ function DashboardContent({ account, onAccountChange }) {
           onNavigate={navigateToPath}
           onMoveItems={handleItemsDropped}
           isSearchMode={state.isSearchMode}
+          searching={searching}
           searchResultCount={state.searchResultCount}
           searchQuery={searchQuery}
           pageTitle={PAGE_TITLES[shownPage]}
@@ -615,6 +647,7 @@ function DashboardContent({ account, onAccountChange }) {
           />
           <FileList
             searchResults={searchResults}
+            searching={searching}
             startOperation={startOperation}
             onNavigateFolder={navigateToFolder}
             onPreview={openPreview}

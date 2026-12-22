@@ -24,7 +24,7 @@ function PinButton({ pinned, onClick }) {
   );
 }
 
-export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, searchResultCount, searchQuery, pageTitle, parentPage }) {
+export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, searching, searchResultCount, searchQuery, pageTitle, parentPage }) {
   const { state } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
 
@@ -49,7 +49,7 @@ export default function Breadcrumb({ onNavigate, onMoveItems, isSearchMode, sear
     const text = searchResultCount > 0
       ? `Found ${searchResultCount} result${searchResultCount === 1 ? '' : 's'} for "${searchQuery}"`
       : searchQuery
-        ? `Searching for "${searchQuery}"...`
+        ? (searching ? `Searching for "${searchQuery}"...` : `No results for "${searchQuery}"`)
         : '';
     return (
       <div className="navigation-content-header">

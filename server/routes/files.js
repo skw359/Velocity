@@ -15,6 +15,8 @@ const runner = require('../files/operation-runner');
 const spaceCheck = require('../files/space-check');
 const media = require('../files/media');
 const dirSize = require('../files/dir-size');
+const searchIndex = require('../files/search-index');
+const { changed } = require('../files/changes');
 const { isPathInside, isValidItemName, sanitizePathSegment, uniqueEntryNames } = require('../files/paths');
 const {
     str, formatBytes, assertReadable, assertWritable, sendInsufficientSpace, resolveSelection,
@@ -157,6 +159,7 @@ module.exports = function fileRoutes() {
                 })
             );
             res.json(filesWithStats.filter(file => file !== null));
+            searchIndex.opened(targetPath);
         } catch (err) {
             logger.error(`Error reading content for path '${requestedPath}' on drive '${driveId}': ${err.message}`);
             return res.status(500).send('Error reading content.');
@@ -539,7 +542,7 @@ module.exports = function fileRoutes() {
         fs.stat(fullPath, (statErr, stats) => {
             if (statErr || !stats.isFile()) return res.status(404).send('File not found.');
             saveTextFile(fullPath, content, stats).then(() => {
-                dirSize.invalidate(fullPath);
+                changed(fullPath);
                 res.sendStatus(200);
             }, (err) => {
                 logger.error(`[SaveFile] Error saving ${fullPath}:`, err);

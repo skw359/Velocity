@@ -14,6 +14,7 @@ const quickAccessStore = require('../stores/quick-access-store');
 const drives = require('../files/drives');
 const trash = require('../files/trash');
 const duplicates = require('../files/duplicates');
+const searchIndex = require('../files/search-index');
 const auth = require('../auth');
 const appPasswords = require('../webdav/auth');
 
@@ -239,6 +240,7 @@ module.exports = function accountRoutes({ sessionStore }) {
     appPasswords.revokeAll(target.id);
     duplicates.forget(target.id);
     quickAccessStore.removeUser(target.id);
+    searchIndex.removeAccount(target.id);
     await removeAvatarFile(target.id).catch((e) => {
       logger.error(`[Admin] Could not remove the profile picture of '${target.username}': ${e.message}`);
     });

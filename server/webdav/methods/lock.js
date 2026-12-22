@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const logger = require('../../logger');
-const dirSize = require('../../files/dir-size');
+const { changed } = require('../../files/changes');
 const davPaths = require('../paths');
 const locks = require('../locks');
 const { checkWrite } = require('../conditions');
@@ -83,7 +83,7 @@ async function lockMethod(ctx) {
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
     }
-    dirSize.invalidate(target.abs);
+    changed(target.abs);
     status = 201;
   }
 

@@ -22,6 +22,7 @@ It runs on Windows and Linux.
 - See what takes up your disk: a map of folder sizes you can click through, and a finder for duplicate files. Whatever you clean up goes to the trash.
 - A trash: deleted files, and files that a copy, move or upload replaced, can be restored for 30 days.
 - Compress and extract archives.
+- Search as you type, by name and inside text, PDF and Word files. An index keeps results instant on large drives and follows every upload, move, rename and delete.
 - Preview images, video, audio, PDFs, and code in the browser.
 - Edit text and code files in the browser.
 - Share a file or folder with a link. A link can expire on a date or ask for a password, and **Shared links** in Settings lists every link you have made so you can change or remove it.
@@ -110,6 +111,7 @@ All settings are optional environment variables.
 | `VELOCITY_SECURE_COOKIES` | `auto` | `auto` marks the login cookie Secure whenever the request arrived over HTTPS. `true` forces it, `false` never sets it. |
 | `VELOCITY_SESSION_SECRET` | generated | Key used to sign login sessions. If unset, one is created and saved in `.session-secret`. |
 | `VELOCITY_EXTERNAL_DRIVES` | none | Extra folders to treat as external drives, separated by commas. Linux only. |
+| `VELOCITY_SEARCH_INDEX` | `on` | `off` keeps no search index: every search reads the disk instead. |
 | `VELOCITY_TRASH_DAYS` | `30` | Days an item stays in the trash before it is deleted for good. `0` keeps items until the account empties its trash. |
 | `OPERATIONS_DB` | `<data dir>/operations.db` | Where to store the SQLite database. |
 | `VELOCITY_LOG_DIR` | `<data dir>/logs` | Where log files are written. |
@@ -128,11 +130,14 @@ Everything is stored next to `server.js` unless `VELOCITY_DATA_DIR` says otherwi
 | `content/.cache/` | Each user's thumbnails and previews. |
 | `content/.trash/` | Each user's trash for internal storage. On an external drive, the trash is a hidden `.velocity-trash` folder at the drive's root. |
 | `operations.db` | Accounts, login sessions, long-running operations, and what is in the trash. |
+| `search.db` | The search index: file names and the text of documents. Safe to delete while Velocity is stopped; it is built again. |
 | `shares.json` | Share links. |
 | `.session-secret` | Session signing key. |
 | `logs/` | Server logs. Each file rolls over at 20 MB and five are kept (see Configuration). |
 
-These are all excluded from git. Back them up if the data matters to you, and never commit `.session-secret` or `operations.db`.
+These are all excluded from git. Back them up if the data matters to you, and never commit `.session-secret` or `operations.db`. `search.db` needs no backup.
+
+Searching for one or two characters looks at names only. Files changed outside Velocity show up in search at once in internal storage and on fixed drives on Windows; elsewhere they do when their folder is opened, when Velocity starts, and every six hours.
 
 ## Security notes
 
@@ -142,7 +147,7 @@ These are all excluded from git. Back them up if the data matters to you, and ne
 - **Share links** work without a login. Anyone who has a public link can open what it points to, so only send links to people you trust, or give the link a password or an expiry date. Wrong share passwords from one address are slowed down, like sign-ins.
 - **Uploaded web pages don't run.** HTML, SVG and other files a browser could execute are served as downloads, with a policy that blocks scripts, so a shared or uploaded file can't act as the people who open it.
 - **Requests from other sites are refused.** Changes must come from Velocity's own pages, so another website (or another service on the same machine) can't act through a signed-in browser.
-- **Files are not encrypted on disk.** An end-to-end encryption design exists in [E2EE-DESIGN.md](E2EE-DESIGN.md), but it is a draft and is not implemented.
+- **Files are not encrypted on disk.** Neither is the search index, which holds text from them. An end-to-end encryption design exists in [E2EE-DESIGN.md](E2EE-DESIGN.md), but it is a draft and is not implemented.
 
 ## Development
 

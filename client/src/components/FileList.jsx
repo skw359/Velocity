@@ -16,7 +16,7 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
 const ITEMS_PER_PAGE = 100;
 
-export default function FileList({ searchResults, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onRequestFiles, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
+export default function FileList({ searchResults, searching, startOperation, onNavigateFolder, onPreview, onDelete, onRename, onInfo, onShare, onRequestFiles, onMoveItems, onMassDelete, onMassDownload, onPaste, onFocusSearch, readOnly }) {
   const { state, dispatch, longOpStart, longOpStop } = useAppContext();
   const { isPinned, togglePin } = useQuickAccess();
 
@@ -228,6 +228,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
 
   const renderList = () => {
     if (state.isSearchMode) {
+      if (listedItems.length === 0 && searching) return <ul className="file-list" id="file-list" />;
       if (listedItems.length === 0) {
         return (
           <>
@@ -246,7 +247,7 @@ export default function FileList({ searchResults, startOperation, onNavigateFold
         <ul className={listClass} id="file-list">
           {listedItems.map((item, i) => (
             <FileItem
-              key={`${item.name}-${item.path}-${i}`}
+              key={`${item.path}/${item.name}`}
               item={item}
               itemPath={item.path}
               drive={state.currentDrive}

@@ -5,7 +5,7 @@ const { pipeline } = require('stream/promises');
 const logger = require('../../logger');
 const bandwidth = require('../../stats/bandwidth');
 const drives = require('../../files/drives');
-const dirSize = require('../../files/dir-size');
+const { changed } = require('../../files/changes');
 const media = require('../../files/media');
 const trash = require('../../files/trash');
 const spaceCheck = require('../../files/space-check');
@@ -154,7 +154,7 @@ async function putMethod(ctx) {
     }
   }
 
-  dirSize.invalidate(target.abs);
+  changed(target.abs);
   if (!davPaths.isMacMetadata(target.name)) {
     media.enqueue(target.abs, drives.userCacheDir(user));
     logger.info(`[WebDAV] ${user.username} wrote ${[target.folder, ...target.segments].join('/')} (${formatBytes(received)}) [IP: ${req.ip}]`);
@@ -183,7 +183,7 @@ async function mkcolMethod(ctx) {
     if (sendFsFailure(ctx, err, `MKCOL of ${target.name}`)) return;
     throw err;
   }
-  dirSize.invalidate(target.abs);
+  changed(target.abs);
   logger.info(`[WebDAV] ${user.username} created folder ${[target.folder, ...target.segments].join('/')} [IP: ${req.ip}]`);
   res.status(201).end();
 }
@@ -196,7 +196,7 @@ async function discard(user, target, reason) {
     await trash.moveToTrash({ userId: user.id, drive: target.driveId, dir: target.dir, name: target.name, fullPath: target.abs, reason });
   }
   locks.removeUnder(target.abs);
-  dirSize.invalidate(target.abs);
+  changed(target.abs);
 }
 
 async function deleteMethod(ctx) {

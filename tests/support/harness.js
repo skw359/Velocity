@@ -12,6 +12,7 @@ const SETTINGS = [
   'VELOCITY_DATA_DIR', 'VELOCITY_LOG_DIR', 'OPERATIONS_DB', 'VELOCITY_SESSION_SECRET',
   'VELOCITY_SIGNUP', 'VELOCITY_TRUST_PROXY', 'VELOCITY_SECURE_COOKIES', 'VELOCITY_HOST',
   'VELOCITY_EXTERNAL_DRIVES', 'VELOCITY_LOG_MAX_SIZE_MB', 'VELOCITY_LOG_MAX_FILES',
+  'VELOCITY_SEARCH_INDEX',
 ];
 
 function isolate(env = {}) {
@@ -22,6 +23,8 @@ function isolate(env = {}) {
     VELOCITY_DATA_DIR: dataDir,
     VELOCITY_LOG_LEVEL: process.env.VELOCITY_TEST_LOG_LEVEL || 'silent',
     NO_COLOR: '1',
+    // Tests about the index turn it on; elsewhere it would only be extra threads.
+    VELOCITY_SEARCH_INDEX: 'off',
     ...env,
   });
   const config = require('../../server/config');
@@ -180,7 +183,17 @@ function linkDir(target, linkPath) {
   fs.symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
 }
 
+async function until(what, check, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 module.exports = {
-  isolate, cleanup, startServer, Client, multipart,
+  isolate, cleanup, startServer, Client, multipart, until,
   signup, login, addUser, sendChunk, uploadBuffer, userRoot, linkDir, CHUNK_SIZE,
 };

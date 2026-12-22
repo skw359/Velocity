@@ -35,7 +35,8 @@ const trashRoutes = require('./routes/trash');
 const diskUsageRoutes = require('./routes/disk-usage');
 const accountRoutes = require('./routes/account');
 const quickAccessRoutes = require('./routes/quick-access');
-const quickAccessStore = require('./stores/quick-access-store');
+const searchIndex = require('./files/search-index');
+const changes = require('./files/changes');
 const systemRoutes = require('./routes/system');
 const { shareRoutes, publicShareRoutes } = require('./routes/shares');
 const { sweepRequestPartials } = require('./routes/file-requests');
@@ -85,9 +86,9 @@ function wireModules() {
         isPathInside: paths.isPathInside,
         findFreeTransferName: paths.findFreeTransferName,
         uniqueEntryNames: paths.uniqueEntryNames,
-        changed: dirSize.invalidate,
+        changed: changes.changed,
         trash: { moveToTrash: trash.moveToTrash, has: trash.has },
-        relocated: quickAccessStore.relocate,
+        relocated: changes.relocated,
     });
     spaceCheck.init({ getSafePath: drives.getSafePathForUser, driveName: drives.driveName, formatBytes });
 }
@@ -187,6 +188,7 @@ function startBackgroundWork() {
     operationStore.requeueUnfinished();
     runner.start();
     trash.start();
+    searchIndex.start();
     // Mark uploads abandoned by a vanished client as interrupted.
     if (!reaper) reaper = setInterval(() => operationStore.reapStaleUploads(60000), 20000);
     // Their partial files go once they've been idle a day.
@@ -206,7 +208,7 @@ function stopBackgroundWork() {
     if (partialSweeper) clearInterval(partialSweeper);
     partialSweeper = null;
     trash.stop();
-    return runner.stop();
+    return Promise.all([runner.stop(), searchIndex.stop()]);
 }
 
 async function start() {

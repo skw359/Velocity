@@ -1,7 +1,7 @@
 // Search over a WebSocket. A connection runs one search at a time (a new query cancels the
-// last), only a few run server-wide at once, and each is bounded in results, entries
-// examined, depth and time. Content matching reads only small text files and bounded PDF
-// and DOCX parses, so one search over a tree of large files can't saturate the disk.
+// last). The index answers at once; only files whose contents it hasn't read yet are opened.
+// Where there is no index, the disk is walked instead. Reading the disk is bounded: only a
+// few searches do it at once, each limited in results, entries examined, depth and time.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -12,22 +12,22 @@ const drives = require('./drives');
 const userStore = require('../stores/user-store');
 const auth = require('../auth');
 const { isCrossSite } = require('../security');
-const { DOC_EXTENSIONS, docMatch } = require('./doc-text');
+const searchIndex = require('./search-index');
+const { docMatch } = require('./doc-text');
+const { MAX_TEXT_BYTES, isTextFile, isDocument, fold } = require('./search-text');
 
 const LIMITS = {
   results: 500,
   entries: 200000,          // directory entries examined per search
   depth: 32,
   durationMs: 60 * 1000,
-  contentBytes: 10 * 1024 * 1024, // larger files are matched by name only
+  contentBytes: MAX_TEXT_BYTES,
   concurrent: 4,            // searches running at once, server-wide
   queryLength: 256,
 };
 
-const SEARCHABLE_EXTENSIONS = new Set([
-  '.txt', '.md', '.json', '.js', '.html', '.css', '.xml', '.yaml', '.yml',
-  '.py', '.java', '.c', '.cpp', '.h', '.cs', '.sh', '.log', '.ini', '.cfg',
-]);
+const VERIFY_BATCH = 64;
+const FLUSH_MS = 50;
 
 // Server-wide slots; a search waits for one in arrival order.
 let running = 0;
@@ -70,10 +70,14 @@ async function contentMatches(file, needle, search) {
   });
 }
 
-// Walks root depth-first, sending a search_result per match. Returns true if a limit cut
-// the search short.
-async function walk(root, driveId, query, search, send) {
-  const needle = query.toLowerCase();
+// Whether a file's contents match: null, or what there is to show for it.
+async function textMatch(file, needle, search) {
+  if (isTextFile(file)) return (await contentMatches(file, needle, search)) ? {} : null;
+  return isDocument(file) ? docMatch(file, needle) : null;
+}
+
+// Walks root depth-first, reporting each match. Returns true if a limit cut the search short.
+async function walk(root, needle, search, found) {
   const deadline = Date.now() + LIMITS.durationMs;
   let results = 0;
   let examined = 0;
@@ -102,18 +106,13 @@ async function walk(root, driveId, query, search, send) {
       const fullPath = path.join(dir, entry.name);
       // Dirent types come from lstat, so a symlinked folder is never descended into.
       const isDir = entry.isDirectory();
-      let match = entry.name.toLowerCase().includes(needle);
-      let found = null;
-      if (!match && entry.isFile()) {
-        const ext = path.extname(entry.name).toLowerCase();
-        if (SEARCHABLE_EXTENSIONS.has(ext)) match = await contentMatches(fullPath, needle, search);
-        else if (DOC_EXTENSIONS.has(ext)) match = !!(found = await docMatch(fullPath, needle));
-      }
+      let match = fold(entry.name).includes(needle) ? {} : null;
+      if (!match && entry.isFile()) match = await textMatch(fullPath, needle, search);
       if (match && !search.cancelled) {
         let stats;
         try { stats = await fs.promises.stat(fullPath); } catch { stats = null; }
         if (stats) {
-          send({ type: 'search_result', data: { name: entry.name, path: relative, type: isDir ? 'folder' : 'file', mtime: stats.mtime, drive: driveId, ...found } });
+          found({ name: entry.name, path: relative, type: isDir ? 'folder' : 'file', mtime: stats.mtime, ...match });
           if (++results >= LIMITS.results) return true;
         }
       }
@@ -125,9 +124,71 @@ async function walk(root, driveId, query, search, send) {
   return false;
 }
 
+// Reports the index's hits that are still on the disk, then searches the files it hasn't
+// read yet. Returns true if a limit cut the search short.
+async function searchIndexed(first, { userId, driveId, root, query }, needle, search, found) {
+  const pathOf = (item) => path.join(root, ...item.path.split('/'), item.name);
+  const keyOf = (item) => `${item.path}/${item.name}`;
+  const seen = new Set();
+  let results = 0;
+
+  const report = async (hits) => {
+    const fresh = hits.filter((hit) => !seen.has(keyOf(hit)));
+    for (let i = 0; i < fresh.length; i += VERIFY_BATCH) {
+      const some = fresh.slice(i, i + VERIFY_BATCH);
+      const stats = await Promise.all(some.map((hit) => fs.promises.stat(pathOf(hit)).catch(() => null)));
+      if (search.cancelled) return;
+      some.forEach((hit, n) => {
+        if (results >= LIMITS.results) return;
+        seen.add(keyOf(hit));
+        if (!stats[n]) {
+          searchIndex.changed(pathOf(hit));
+          return;
+        }
+        const { name, path: dir, kind, ...match } = hit;
+        found({ name, path: dir, type: kind === 1 ? 'folder' : 'file', mtime: stats[n].mtime, ...match });
+        results++;
+      });
+    }
+  };
+
+  await report(first.hits);
+  if (search.cancelled) return false;
+  if (first.truncated) return true;
+  let page = first.unread;
+  if (!page || !page.files.length) return false;
+
+  await acquireSlot();
+  try {
+    const deadline = Date.now() + LIMITS.durationMs;
+    while (page) {
+      for (const file of page.files) {
+        if (search.cancelled) return false;
+        if (Date.now() > deadline || results >= LIMITS.results) return true;
+        if (seen.has(keyOf(file))) continue;
+        const match = await textMatch(pathOf(file), needle, search);
+        const stats = match && await fs.promises.stat(pathOf(file)).catch(() => null);
+        if (!stats || search.cancelled) continue;
+        seen.add(keyOf(file));
+        found({ name: file.name, path: file.path, type: 'file', mtime: stats.mtime, ...match });
+        results++;
+      }
+      page = page.after && await searchIndex.pending(userId, driveId, page.after);
+    }
+  } finally {
+    releaseSlot();
+  }
+  // What the index read meanwhile may have been on no page.
+  if (first.unread.after && !search.cancelled) {
+    const again = await searchIndex.search(userId, driveId, query, LIMITS.results);
+    if (again) await report(again.hits);
+  }
+  return results >= LIMITS.results;
+}
+
 async function runSearch(ws, search, userId, query, driveId) {
   const send = (message) => {
-    if (!search.cancelled && ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+    if (!search.cancelled && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ ...message, id: search.id }));
   };
   // Re-read per search: the socket outlives the upgrade-time check.
   const user = userStore.getById(userId);
@@ -138,15 +199,50 @@ async function runSearch(ws, search, userId, query, driveId) {
     send({ type: 'search_complete' });
     return;
   }
-  await acquireSlot();
+
+  // A search with an id gets its results in lists; one without, from a page loaded before
+  // that was possible, gets them one by one.
+  let list = [];
+  let flushTimer = null;
+  const flush = () => {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    if (list.length) send({ type: 'search_results', data: list });
+    list = [];
+  };
+  const found = (item) => {
+    const data = { ...item, drive: driveId };
+    if (search.id === undefined) {
+      send({ type: 'search_result', data });
+      return;
+    }
+    list.push(data);
+    if (!flushTimer) flushTimer = setTimeout(flush, FLUSH_MS);
+  };
+
   try {
-    const truncated = await walk(root, driveId, query, search, send);
+    const needle = fold(query);
+    const indexed = await searchIndex.search(userId, driveId, query, LIMITS.results);
+    if (search.cancelled) return;
+    let truncated;
+    if (indexed) {
+      truncated = await searchIndexed(indexed, { userId, driveId, root, query }, needle, search, found);
+    } else {
+      await acquireSlot();
+      try {
+        truncated = await walk(root, needle, search, found);
+      } finally {
+        releaseSlot();
+      }
+    }
+    flush();
     send({ type: 'search_complete', truncated });
   } catch (error) {
     logger.error(`[Search] Failed: ${error && error.stack ? error.stack : error}`);
+    flush();
     send({ type: 'search_error', message: 'Error during search.' });
   } finally {
-    releaseSlot();
+    clearTimeout(flushTimer);
   }
 }
 
@@ -232,7 +328,8 @@ function attachSearch(server, { sessionMiddleware }) {
       if (parsed.type !== 'start_search' || typeof parsed.query !== 'string' || !parsed.query) return;
 
       cancel();
-      const search = { cancelled: false };
+      const id = Number.isSafeInteger(parsed.id) ? parsed.id : undefined;
+      const search = { id, cancelled: false };
       current = search;
       const driveId = typeof parsed.drive === 'string' && parsed.drive ? parsed.drive : 'internal';
       runSearch(ws, search, userId, parsed.query.slice(0, LIMITS.queryLength), driveId)
@@ -243,4 +340,4 @@ function attachSearch(server, { sessionMiddleware }) {
   return wss;
 }
 
-module.exports = { LIMITS, attachSearch, contentMatches, ticketRoute };
+module.exports = { LIMITS, attachSearch, ticketRoute };

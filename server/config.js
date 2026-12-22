@@ -46,6 +46,8 @@ module.exports = {
   CONTENT_DIR: path.join(DATA_DIR, 'content'),
   AVATAR_DIR: path.join(DATA_DIR, 'avatars'),
   DB_FILE: env.OPERATIONS_DB ? path.resolve(env.OPERATIONS_DB) : path.join(DATA_DIR, 'operations.db'),
+  SEARCH_DB_FILE: path.join(DATA_DIR, 'search.db'),
+  SEARCH_INDEX: boolSetting(env.VELOCITY_SEARCH_INDEX) !== false,
   SHARES_FILE: path.join(DATA_DIR, 'shares.json'),
   BANDWIDTH_FILE: path.join(DATA_DIR, 'bandwidth-stats.json'),
   NETWORK_STATS_FILE: path.join(DATA_DIR, 'network_stats.csv'),

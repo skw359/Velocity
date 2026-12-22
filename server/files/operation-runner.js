@@ -212,9 +212,10 @@ async function buildThenRename(finalPath, opId, build) {
     await fs.promises.rename(partial, finalPath);
   } catch (err) {
     await fs.promises.rm(partial, { recursive: true, force: true }).catch(() => {});
+    changed(partial);
     throw err;
   }
-  changed(finalPath);
+  changed(partial, finalPath);
 }
 
 // opts.strict gives the endpoint's 409 when the target folder already exists.

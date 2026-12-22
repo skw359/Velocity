@@ -17,7 +17,7 @@ const bandwidth = require('../stats/bandwidth');
 const drives = require('../files/drives');
 const spaceCheck = require('../files/space-check');
 const media = require('../files/media');
-const dirSize = require('../files/dir-size');
+const { changed } = require('../files/changes');
 const shareStore = require('../stores/share-store');
 const userStore = require('../stores/user-store');
 const { sanitizePathSegment, resolveInside, ensureDir } = require('../files/paths');
@@ -183,7 +183,7 @@ function fileRequestRoutes(resolveRequest) {
         if (savedPath) {
             rememberCompleted(completedKey);
             shareStore.noteReceived(rec.token, totalFileSize);
-            dirSize.invalidate(savedPath);
+            changed(savedPath);
             media.enqueue(savedPath, drives.userCacheDir(owner));
             logger.info(`[Requests] Received ${path.relative(root, savedPath)} (${formatBytes(totalFileSize)}) for ${rec.token} [IP: ${req.ip}]`);
         }

@@ -14,6 +14,7 @@ const logger = require('../logger');
 const drives = require('./drives');
 const dirSize = require('./dir-size');
 const { db, now, genId } = require('../stores/db');
+const { changed } = require('./changes');
 const { isPathInside, ensureDir, findFreeTransferName } = require('./paths');
 
 const INTERNAL_TRASH_DIR = path.join(config.CONTENT_DIR, '.trash');
@@ -150,6 +151,7 @@ async function moveToTrash({ userId, drive = 'internal', dir = '/', name, fullPa
     moving.delete(id);
   }
 
+  changed(fullPath);
   if (row.itemType === 'folder' && row.size == null) {
     dirSize.measure(dest)
       .then(({ size }) => setSize.run(size, id))
@@ -250,7 +252,7 @@ async function restore(user, id) {
   const to = path.join(targetDir, name);
   await relocate(from, to);
   delRow.run(row.id);
-  dirSize.invalidate(to);
+  changed(to);
   logger.info(`[Trash] Restored ${path.posix.join(row.originalPath, name)} [Drive: ${row.drive}]`);
   return { name, path: row.originalPath, drive: row.drive };
 }

@@ -5,9 +5,15 @@ const path = require('path');
 const { once } = require('events');
 const WebSocket = require('ws');
 const archiver = require('archiver');
-const { isolate, cleanup, startServer, Client, signup, addUser, userRoot, linkDir } = require('./support/harness');
+const { isolate, cleanup, startServer, Client, signup, addUser, userRoot, linkDir, until } = require('./support/harness');
 
-const dataDir = isolate();
+// search-indexed.test.js runs this file again with the search index on: both ways of
+// searching must find the same things.
+const INDEXED = process.env.VELOCITY_TEST_INDEXED === '1';
+const dataDir = isolate(INDEXED ? { VELOCITY_SEARCH_INDEX: 'on' } : {});
+const { startBackgroundWork, stopBackgroundWork } = require('../server/app');
+const searchIndex = require('../server/files/search-index');
+const { changed } = require('../server/files/changes');
 const { LIMITS } = require('../server/files/search');
 const { LIMITS: DOC_LIMITS } = require('../server/files/doc-text');
 let server;
@@ -80,9 +86,15 @@ before(async () => {
   fs.writeFileSync(path.join(papers, 'broken.docx'), Buffer.from('PK durian garbage'));
   await makeDocx(path.join(papers, 'letter.docx'), ['Dear reader,', 'Tom &amp; Jerry like quince jam.']);
   fs.writeFileSync(path.join(papers, 'durian-notes.txt'), 'durian');
+  if (INDEXED) {
+    startBackgroundWork();
+    await until('the index', () => searchIndex.search(user.id, 'internal', 'report', 1));
+    await until('file contents', async () => (await searchIndex.pending(user.id, 'internal', null)).files.length === 0);
+  }
 });
 
 after(async () => {
+  if (INDEXED) await stopBackgroundWork();
   await server.close();
   cleanup(dataDir);
 });
@@ -172,17 +184,21 @@ test('extracted text is reused until the document changes', async () => {
   // Whole seconds, so restoring it later gives back exactly the same mtime.
   const mtime = new Date(2026, 0, 1);
   fs.utimesSync(file, mtime, mtime);
+  changed(file);
   const ws = await connect();
   assert.deepStrictEqual((await search(ws, 'persimmon')).results.map((r) => r.name), ['cached.docx']);
   fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size, 'z'));
   fs.utimesSync(file, mtime, mtime);
+  changed(file);
   assert.deepStrictEqual((await search(ws, 'persimmon')).results.map((r) => r.name), ['cached.docx']);
   fs.utimesSync(file, mtime, new Date(2026, 0, 2));
+  changed(file);
   assert.deepStrictEqual((await search(ws, 'persimmon')).results, []);
   ws.close();
 });
 
-test('oversized documents and slow parses fall back to name-only matching', async (t) => {
+// The index reads documents on its own thread, out of reach of these limits.
+test('oversized documents and slow parses fall back to name-only matching', { skip: INDEXED }, async (t) => {
   const { docBytes, parseMs } = DOC_LIMITS;
   t.after(() => Object.assign(DOC_LIMITS, { docBytes, parseMs }));
   fs.writeFileSync(path.join(papers, 'big-ledger.pdf'), makePdf(['a tamarind entry']));
