@@ -58,7 +58,7 @@ public struct ServerAddress: Hashable, Codable, Sendable {
 
     public func webSocketURL(_ pathAndQuery: String) -> URL {
         let socketScheme = isSecure ? "wss" : "ws"
-        guard let url = URL(string: socketScheme + origin.dropFirst(scheme.count) + pathAndQuery) else {
+        guard let url = URL(string: "\(socketScheme)://\(displayName)\(pathAndQuery)") else {
             preconditionFailure("Unencoded request path")
         }
         return url
