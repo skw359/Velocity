@@ -30,6 +30,13 @@ logs/
 _comments-backup-*/
 _legacy-removed-*/
 
+# iOS app: builds, personal Xcode state and signing settings
+ios/**/.build/
+ios/**/.swiftpm/
+ios/**/DerivedData/
+ios/**/xcuserdata/
+ios/Config/Local.xcconfig
+
 # Editor, OS, and tool files
 .claude/settings.local.json
 .vscode/

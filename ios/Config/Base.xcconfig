@@ -1,0 +1,15 @@
+// The only settings to change for your own build. Put them in Config/Local.xcconfig, which git
+// ignores, rather than here:
+//
+//   VELOCITY_BUNDLE_ID = com.yourname.velocity
+//   DEVELOPMENT_TEAM = ABCDE12345
+
+VELOCITY_BUNDLE_ID = com.example.velocity
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"
+
+VELOCITY_APP_GROUP = group.$(VELOCITY_BUNDLE_ID)
+
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1

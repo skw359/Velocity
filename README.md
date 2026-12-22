@@ -30,6 +30,7 @@ It runs on Windows and Linux.
 - Open your storage as a network drive over WebDAV (Windows Explorer, macOS Finder, rclone, phone apps), signed in with app passwords made in **Settings**. Deleted and replaced files go to the trash there too.
 - Live widgets for storage and CPU use, and lifetime upload and download totals in **Settings**.
 - Progress tracking for long operations like large copies.
+- A native iPhone app, in [`ios/`](ios/README.md), to build with Xcode and install on your own phone.
 
 ## Requirements
 
