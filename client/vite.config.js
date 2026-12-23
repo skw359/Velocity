@@ -4,8 +4,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   build: {
-    // heic2any is lazy-loaded but ships as one large chunk.
-    chunkSizeWarningLimit: 1500,
+    chunkSizeWarningLimit: 600,
   },
   server: {
     proxy: {

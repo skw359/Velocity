@@ -3,6 +3,7 @@ import MediaPlayer from '../MediaPlayer';
 import CodeEditor from '../CodeEditor';
 import { fetchWithAuthCheck, apiGetRawPreview, apiGetVideoPreview, apiSaveFile } from '../../api/fetch';
 import { getFileExtension, getContentBaseUrl, languageMap, imageExtensions, heicExtensions, videoExtensions, movExtensions, pdfExtensions, rawImageExtensions, audioExtensions } from '../../utils/format';
+import { heicToDisplayable } from '../../utils/heic';
 import Prism from 'prismjs';
 import 'prismjs/components/prism-clike';
 import 'prismjs/components/prism-markup';
@@ -30,6 +31,7 @@ export default function PreviewModal({ show, name, path, drive, onClose }) {
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const objectUrlRef = useRef(null);
+  const heicAbortRef = useRef(null);
   const previewAreaRef = useRef(null);
   const lastSavedRef = useRef('');
   const savingBarRef = useRef(null);
@@ -58,6 +60,7 @@ export default function PreviewModal({ show, name, path, drive, onClose }) {
     if (!show || !name) return;
     loadPreview(name, path, drive);
     return () => {
+      heicAbortRef.current?.abort();
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
@@ -222,6 +225,7 @@ export default function PreviewModal({ show, name, path, drive, onClose }) {
     savingRef.current = false;
     lastSavedRef.current = '';
 
+    heicAbortRef.current?.abort();
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
@@ -248,18 +252,20 @@ export default function PreviewModal({ show, name, path, drive, onClose }) {
         setContent({ src: webFilePath });
         setContentType('audio');
       } else if (heicExtensions.includes(ext)) {
+        const { signal } = (heicAbortRef.current = new AbortController());
         try {
-          const heic2any = (await import('heic2any')).default;
-          const res = await fetchWithAuthCheck(webFilePath);
+          const res = await fetchWithAuthCheck(webFilePath, { signal });
           if (!res.ok) throw new Error('Failed to fetch HEIC file');
-          const blob = await res.blob();
-          const conversionResult = await heic2any({ blob, toType: 'image/jpeg', quality: 0.9 });
-          objectUrlRef.current = URL.createObjectURL(conversionResult);
+          const image = await heicToDisplayable(await res.blob(), signal);
+          signal.throwIfAborted();
+          objectUrlRef.current = URL.createObjectURL(image);
           setContent({ src: objectUrlRef.current });
           setContentType('image');
-        } catch {
+        } catch (e) {
+          if (signal.aborted) return;
+          console.error('HEIC preview failed:', e);
           setContentType('unsupported');
-          setContent({ message: 'HEIC preview library not loaded.' });
+          setContent({ message: "This HEIC image couldn't be displayed. Download it to view it." });
         }
       } else if (videoExtensions.includes(ext)) {
         setContent({ src: webFilePath });

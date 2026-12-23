@@ -293,7 +293,7 @@ displayName(item)           // strips .vlt for all UI, icons, extension logic
 
 - **PreviewModal** (`PreviewModal.jsx:246-312`): text/image/audio/video/pdf branches just
   use `fileUrl()` — the SW makes them Just Work, including Prism text fetch and the
-  `iframe` PDF viewer. The HEIC branch already fetches+converts client-side (heic2any) —
+  `iframe` PDF viewer. The HEIC branch already fetches+converts client-side (libheif-js) —
   it fetches from `/vault/` now; that existing code is the proof-of-pattern for the whole
   design.
 - **MediaPlayer**: unchanged — it's a chrome around `<video>/<audio src>`; the SW
@@ -822,7 +822,7 @@ modified mid-migration (fingerprint check ⇒ re-encrypt).
 | `fflate` | client zip (streams, Zip64) | ~30 KB | P2/P3 |
 | `exifr` | CR3/HEIC embedded-preview extraction | ~40 KB | P2 |
 | `mp4box.js` | MOV→fMP4 remux (no re-encode) | ~150 KB | P2, optional |
-| `heic2any` | already present | — | — |
+| `libheif-js` | already present | — | — |
 
 ### 15.13 Test plan (the security claims are only as real as these)
 
