@@ -1,0 +1,56 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'server/**', 'package-lock.json', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'server/**', 'package-lock.json', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  app:
+    name: Build the app and run its tests
+    # Intel: jobs for the Apple silicon machines are sometimes dropped for lack of one.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          xcodebuild build -project ios/Velocity.xcodeproj -scheme Velocity \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO \
+            -IDEBuildingContinueBuildingAfterErrors=YES > build.log 2>&1 || status=$?
+          grep -E "(error|warning): |BUILD (SUCCEEDED|FAILED)" build.log | sort -u || tail -50 build.log
+          exit ${status:-0}
+
+      - name: Unit tests in the simulator
+        run: |
+          device=$(xcrun simctl list devices available | grep -Eo 'iPhone[^(]*\([0-9A-F-]{36}\)' | head -1 | grep -Eo '[0-9A-F-]{36}')
+          cd ios/VelocityKit
+          xcodebuild test -scheme VelocityKit -destination "id=$device" CODE_SIGNING_ALLOWED=NO
+
+  live:
+    name: VelocityKit against a real server
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Run every test, with a throwaway server
+        run: node ios/scripts/test-server.js -- swift test --package-path ios/VelocityKit

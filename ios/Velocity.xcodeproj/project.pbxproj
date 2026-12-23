@@ -1,0 +1,407 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5E10C1000000000000000001 /* VelocityKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5E10C1000000000000000011 /* VelocityKit */; };
+		5E10C1000000000000000002 /* VelocityKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5E10C1000000000000000012 /* VelocityKit */; };
+		5E10C1000000000000000003 /* VelocityShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5E10C1000000000000000022 /* VelocityShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5E10C1000000000000000031 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5E10C10000000000000000A0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5E10C1000000000000000052;
+			remoteInfo = VelocityShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5E10C1000000000000000041 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5E10C1000000000000000003 /* VelocityShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		5E10C1000000000000000021 /* Velocity.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Velocity.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E10C1000000000000000022 /* VelocityShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VelocityShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E10C1000000000000000023 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		5E10C1000000000000000024 /* Velocity-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Velocity-Info.plist"; sourceTree = "<group>"; };
+		5E10C1000000000000000025 /* VelocityShare-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "VelocityShare-Info.plist"; sourceTree = "<group>"; };
+		5E10C1000000000000000026 /* Velocity.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Velocity.entitlements; sourceTree = "<group>"; };
+		5E10C1000000000000000027 /* VelocityShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VelocityShare.entitlements; sourceTree = "<group>"; };
+		5E10C1000000000000000028 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5E10C1000000000000000061 /* Velocity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Velocity;
+			sourceTree = "<group>";
+		};
+		5E10C1000000000000000062 /* VelocityShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = VelocityShare;
+			sourceTree = "<group>";
+		};
+		5E10C1000000000000000063 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5E10C1000000000000000071 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E10C1000000000000000001 /* VelocityKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E10C1000000000000000072 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E10C1000000000000000002 /* VelocityKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5E10C1000000000000000081 = {
+			isa = PBXGroup;
+			children = (
+				5E10C1000000000000000028 /* README.md */,
+				5E10C1000000000000000061 /* Velocity */,
+				5E10C1000000000000000062 /* VelocityShare */,
+				5E10C1000000000000000063 /* Shared */,
+				5E10C1000000000000000083 /* Config */,
+				5E10C1000000000000000082 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5E10C1000000000000000082 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5E10C1000000000000000021 /* Velocity.app */,
+				5E10C1000000000000000022 /* VelocityShare.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5E10C1000000000000000083 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				5E10C1000000000000000023 /* Base.xcconfig */,
+				5E10C1000000000000000024 /* Velocity-Info.plist */,
+				5E10C1000000000000000026 /* Velocity.entitlements */,
+				5E10C1000000000000000025 /* VelocityShare-Info.plist */,
+				5E10C1000000000000000027 /* VelocityShare.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5E10C1000000000000000051 /* Velocity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E10C1000000000000000092 /* Build configuration list for PBXNativeTarget "Velocity" */;
+			buildPhases = (
+				5E10C10000000000000000B1 /* Sources */,
+				5E10C1000000000000000071 /* Frameworks */,
+				5E10C10000000000000000C1 /* Resources */,
+				5E10C1000000000000000041 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5E10C1000000000000000032 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5E10C1000000000000000061 /* Velocity */,
+				5E10C1000000000000000063 /* Shared */,
+			);
+			name = Velocity;
+			packageProductDependencies = (
+				5E10C1000000000000000011 /* VelocityKit */,
+			);
+			productName = Velocity;
+			productReference = 5E10C1000000000000000021 /* Velocity.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5E10C1000000000000000052 /* VelocityShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E10C1000000000000000093 /* Build configuration list for PBXNativeTarget "VelocityShare" */;
+			buildPhases = (
+				5E10C10000000000000000B2 /* Sources */,
+				5E10C1000000000000000072 /* Frameworks */,
+				5E10C10000000000000000C2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5E10C1000000000000000062 /* VelocityShare */,
+				5E10C1000000000000000063 /* Shared */,
+			);
+			name = VelocityShare;
+			packageProductDependencies = (
+				5E10C1000000000000000012 /* VelocityKit */,
+			);
+			productName = VelocityShare;
+			productReference = 5E10C1000000000000000022 /* VelocityShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5E10C10000000000000000A0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					5E10C1000000000000000051 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					5E10C1000000000000000052 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 5E10C1000000000000000091 /* Build configuration list for PBXProject "Velocity" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5E10C1000000000000000081;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5E10C10000000000000000D1 /* XCLocalSwiftPackageReference "VelocityKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5E10C1000000000000000082 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5E10C1000000000000000051 /* Velocity */,
+				5E10C1000000000000000052 /* VelocityShare */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5E10C10000000000000000C1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E10C10000000000000000C2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5E10C10000000000000000B1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E10C10000000000000000B2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5E10C1000000000000000032 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5E10C1000000000000000052 /* VelocityShare */;
+			targetProxy = 5E10C1000000000000000031 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5E10C10000000000000000E1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5E10C1000000000000000023 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5E10C10000000000000000E2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5E10C1000000000000000023 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5E10C10000000000000000E3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Velocity.entitlements;
+				INFOPLIST_FILE = "Config/Velocity-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VELOCITY_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		5E10C10000000000000000E4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Velocity.entitlements;
+				INFOPLIST_FILE = "Config/Velocity-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VELOCITY_BUNDLE_ID)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		5E10C10000000000000000E5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/VelocityShare.entitlements;
+				INFOPLIST_FILE = "Config/VelocityShare-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VELOCITY_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		5E10C10000000000000000E6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/VelocityShare.entitlements;
+				INFOPLIST_FILE = "Config/VelocityShare-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VELOCITY_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5E10C1000000000000000091 /* Build configuration list for PBXProject "Velocity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E10C10000000000000000E1 /* Debug */,
+				5E10C10000000000000000E2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E10C1000000000000000092 /* Build configuration list for PBXNativeTarget "Velocity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E10C10000000000000000E3 /* Debug */,
+				5E10C10000000000000000E4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E10C1000000000000000093 /* Build configuration list for PBXNativeTarget "VelocityShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E10C10000000000000000E5 /* Debug */,
+				5E10C10000000000000000E6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5E10C10000000000000000D1 /* XCLocalSwiftPackageReference "VelocityKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = VelocityKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5E10C1000000000000000011 /* VelocityKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VelocityKit;
+		};
+		5E10C1000000000000000012 /* VelocityKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VelocityKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5E10C10000000000000000A0 /* Project object */;
+}

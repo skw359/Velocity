@@ -8,10 +8,8 @@ const logger = require('./logger');
 const APP_CSP = {
   defaultSrc: ["'self'"],
   baseUri: ["'self'"],
-  // 'unsafe-eval' is required by heic2any (HEIC previews): its emscripten build creates
-  // functions with new Function inside a blob: worker, which inherits this policy. No
-  // code here passes user data to eval; inline script stays forbidden.
-  scriptSrc: ["'self'", "'unsafe-eval'"],
+  // HEIC previews decode with WebAssembly. This allows compiling it, but not eval.
+  scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
   scriptSrcAttr: ["'none'"],
   styleSrc: ["'self'", 'https://fonts.googleapis.com'],
   fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
@@ -19,7 +17,7 @@ const APP_CSP = {
   mediaSrc: ["'self'", 'blob:'],
   // Search runs over a WebSocket to this host. Safari doesn't count ws:/wss: as 'self'.
   connectSrc: ["'self'", 'ws:', 'wss:'],
-  workerSrc: ["'self'", 'blob:'],
+  workerSrc: ["'self'"],
   frameSrc: ["'self'"],
   objectSrc: ["'none'"],
   frameAncestors: ["'self'"],

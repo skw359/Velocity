@@ -42,7 +42,8 @@ describe('application responses', () => {
     const policy = csp(res);
     assert.match(policy, /default-src 'self'/);
     assert.match(policy, /script-src 'self'/);
-    assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/);
+    assert.doesNotMatch(policy, /script-src[^;]*'unsafe-(inline|eval)'/);
+    assert.match(policy, /script-src[^;]*'wasm-unsafe-eval'/); // HEIC previews
     assert.match(policy, /object-src 'none'/);
     assert.match(policy, /frame-ancestors 'self'/);
     assert.match(policy, /base-uri 'self'/);
